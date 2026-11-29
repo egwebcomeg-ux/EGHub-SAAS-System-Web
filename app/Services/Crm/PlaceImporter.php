@@ -190,6 +190,7 @@ final class PlaceImporter
                 'external_ref' => 'osm:'.($el['type'] ?? 'node').'/'.($el['id'] ?? ''),
                 'name' => $name, 'category' => $category,
                 'phone' => (string) ($tags['phone'] ?? $tags['contact:phone'] ?? $tags['mobile'] ?? ''),
+                'website' => (string) ($tags['website'] ?? $tags['contact:website'] ?? ''), 'email' => (string) ($tags['email'] ?? $tags['contact:email'] ?? ''),
                 'address' => trim(implode(' ', array_filter([$tags['addr:street'] ?? '', $tags['addr:housenumber'] ?? '']))),
                 'area' => (string) ($tags['addr:suburb'] ?? $tags['addr:district'] ?? ''),
                 'city' => (string) ($tags['addr:city'] ?? $city),
@@ -241,6 +242,7 @@ final class PlaceImporter
             'address' => ['address', 'street', 'العنوان'], 'category' => ['category', 'categoryname', 'type', 'النوع', 'التصنيف'],
             'lat' => ['lat', 'latitude'], 'lng' => ['lng', 'lon', 'long', 'longitude'], 'city' => ['city', 'المدينة'],
             'area' => ['area', 'neighborhood', 'المنطقة'], 'governorate' => ['governorate', 'state', 'المحافظة'],
+            'website' => ['website', 'url', 'site', 'الموقع'], 'email' => ['email', 'e-mail', 'mail', 'الإيميل', 'البريد'],
         ];
         $columns = [];
         foreach ($header as $i => $title) {
@@ -267,6 +269,7 @@ final class PlaceImporter
                 'external_ref' => 'csv:'.substr(sha1(mb_strtolower($get('name')).'|'.(normalize_phone($get('phone')) ?? '').'|'.$get('address')), 0, 32),
                 'name' => mb_substr($get('name'), 0, 150), 'category' => $this->textCategory($get('category').' '.$get('name')),
                 'phone' => $get('phone'), 'address' => $get('address'), 'area' => $get('area'),
+                'website' => $get('website'), 'email' => $get('email'),
                 'city' => $get('city') ?: $city, 'governorate' => $get('governorate') ?: $governorate,
                 'lat' => $lat !== null && abs($lat) <= 90 ? $lat : null, 'lng' => $lng !== null && abs($lng) <= 180 ? $lng : null,
             ];
@@ -298,6 +301,10 @@ final class PlaceImporter
                     'address' => mb_substr((string) $row['address'], 0, 255), 'area' => mb_substr((string) $row['area'], 0, 100),
                     'city' => mb_substr((string) $row['city'], 0, 60), 'governorate' => mb_substr((string) $row['governorate'], 0, 60),
                     'lat' => $row['lat'], 'lng' => $row['lng'], 'source' => $source, 'external_ref' => $row['external_ref'],
+                    'website' => GooglePlacesSearch::cleanUrl((string) ($row['website'] ?? '')),
+                    'email' => ProspectContacts::cleanEmail((string) ($row['email'] ?? '')),
+                    // Google's search already said whether the place has a website
+                    'website_checked_at' => $source === 'google' ? now() : null,
                     'created_by' => $admin?->id,
                 ]);
                 $prospect->events()->create(['type' => 'import', 'admin_id' => $admin?->id, 'meta' => ['source' => $source]]);

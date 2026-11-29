@@ -11,13 +11,14 @@ use RuntimeException;
  * Finds places inside a box on Google Maps (Places API Text Search, key GOOGLE_PLACES_KEY). One search gives at most
  * 60 places, so a box that fills them is cut into four and searched again. Google bills every page, so one import and
  * one calendar month each have a limit of requests (config services.google_places): at a limit the search stops and
- * keeps what it found.
+ * keeps what it found. The website of a place comes with the search (same price as its phone number); for a place
+ * imported before that it is asked one place at a time (Place Details, its own monthly limit).
  */
 final class GooglePlacesSearch
 {
     public const URL = 'https://places.googleapis.com/v1/places:searchText';
 
-    private const FIELDS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.businessStatus,places.nationalPhoneNumber,places.internationalPhoneNumber,nextPageToken';
+    private const FIELDS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.businessStatus,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,nextPageToken';
 
     private const PAGE_SIZE = 20;
 
@@ -31,6 +32,10 @@ final class GooglePlacesSearch
     private const MOST_SECONDS = 75;
 
     private const USAGE_KEY = 'google_places_usage';
+
+    public const DETAILS_URL = 'https://places.googleapis.com/v1/places/';
+
+    private const DETAILS_USAGE_KEY = 'google_place_details_usage';
 
     /** Our category => what is searched for. */
     private const QUERIES = ['restaurant' => 'مطاعم', 'cafe' => 'كافيهات', 'bakery' => 'مخابز', 'sweets' => 'محلات حلويات'];
@@ -142,22 +147,65 @@ final class GooglePlacesSearch
         throw new RuntimeException(__('Google Maps did not answer. Try again in a minute.'));
     }
 
+    /**
+     * The website Google Maps lists for one place ("google:<id>" of an import). Null when Google was not asked or did
+     * not answer (no key, this month's limit, an error): the place is asked again another day.
+     *
+     * @return array{website: ?string}|null
+     */
+    public function website(string $externalRef): ?array
+    {
+        $key = (string) config('services.google_places.key');
+        $id = str_starts_with($externalRef, 'google:') ? substr($externalRef, 7) : '';
+        if ($key === '' || $id === '' || ! $this->useOneRequest(self::DETAILS_USAGE_KEY, 'details_monthly_limit')) {
+            return null;
+        }
+        try {
+            $response = Http::withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'websiteUri'])->timeout(15)->get(self::DETAILS_URL.rawurlencode($id));
+        } catch (ConnectionException) {
+            return null;
+        }
+        if ($response->status() === 404) {
+            return ['website' => null]; // Google no longer has the place
+        }
+
+        return $response->successful() ? ['website' => self::cleanUrl((string) $response->json('websiteUri', ''))] : null;
+    }
+
+    /** A web address worth keeping: http or https, at most 255 characters. */
+    public static function cleanUrl(string $url): ?string
+    {
+        $url = trim($url);
+
+        return $url !== '' && mb_strlen($url) <= 255 && preg_match('#^https?://[^\s/]+#i', $url) ? $url : null;
+    }
+
     /** Counts one request against this month's limit; false when the limit is reached. */
-    private function useOneRequest(): bool
+    private function useOneRequest(string $usageKey = self::USAGE_KEY, string $limit = 'monthly_limit'): bool
     {
         $month = local_at()->format('Y-m');
-        $used = self::usedThisMonth();
-        if ($used >= (int) config('services.google_places.monthly_limit')) {
+        $used = self::used($usageKey);
+        if ($used >= (int) config('services.google_places.'.$limit)) {
             return false;
         }
-        PlatformSetting::put(self::USAGE_KEY, $month.':'.($used + 1));
+        PlatformSetting::put($usageKey, $month.':'.($used + 1));
 
         return true;
     }
 
     public static function usedThisMonth(): int
     {
-        [$month, $used] = array_pad(explode(':', (string) PlatformSetting::get(self::USAGE_KEY, '')), 2, 0);
+        return self::used(self::USAGE_KEY);
+    }
+
+    public static function detailsUsedThisMonth(): int
+    {
+        return self::used(self::DETAILS_USAGE_KEY);
+    }
+
+    private static function used(string $usageKey): int
+    {
+        [$month, $used] = array_pad(explode(':', (string) PlatformSetting::get($usageKey, '')), 2, 0);
 
         return $month === local_at()->format('Y-m') ? (int) $used : 0;
     }
@@ -179,6 +227,7 @@ final class GooglePlacesSearch
             'name' => mb_substr($name, 0, 150), 'category' => $category,
             'phone' => (string) ($place['nationalPhoneNumber'] ?? $place['internationalPhoneNumber'] ?? ''),
             'address' => (string) ($place['formattedAddress'] ?? ''), 'area' => '',
+            'website' => (string) ($place['websiteUri'] ?? ''),
             'lat' => isset($place['location']['latitude']) ? (float) $place['location']['latitude'] : null,
             'lng' => isset($place['location']['longitude']) ? (float) $place['location']['longitude'] : null,
         ];

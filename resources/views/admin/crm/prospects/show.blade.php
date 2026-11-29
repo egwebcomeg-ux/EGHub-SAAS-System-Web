@@ -22,6 +22,12 @@
             <span>· {{ __('Score :n', ['n' => $prospect->score]) }}</span>
             <span>· {{ $prospect->sourceLabel() }}</span>
         </div>
+        @if ($prospect->email || $prospect->website)
+            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-prospect-contacts>
+                @if ($prospect->email)<a href="mailto:{{ $prospect->email }}" class="font-semibold text-navy-800 underline" dir="ltr">{{ $prospect->email }}</a>@endif
+                @if ($prospect->website)<a href="{{ $prospect->website }}" target="_blank" rel="noopener noreferrer nofollow" class="max-w-full truncate text-navy-600 underline" dir="ltr">{{ \Illuminate\Support\Str::limit(preg_replace('#^https?://(www\.)?#i', '', $prospect->website), 50) }}</a>@endif
+            </div>
+        @endif
         @if ($prospect->tenant)
             <p class="mt-2 text-sm font-semibold text-teal-800">{{ __('Signed up on EgHub as :name.', ['name' => $prospect->tenant->name]) }}
                 @if ($canManage && ($lead = \App\Models\Lead::query()->where('tenant_id', $prospect->tenant_id)->first()))
@@ -39,6 +45,7 @@
             </form>
         @endif
         @if ($whatsappUrl)<a href="{{ $whatsappUrl }}" target="_blank" rel="noopener" class="btn border border-emerald-200 bg-emerald-50 text-emerald-800">{{ __('WhatsApp') }}</a>@endif
+        <a href="{{ $prospect->mapsUrl() }}" target="_blank" rel="noopener" class="btn-ghost" data-maps-page>{{ __('Its page on Google Maps') }}</a>
         <a href="{{ route('admin.crm.prospect-file', $prospect) }}" target="_blank" rel="noopener" class="btn-ghost" data-print-file>{{ __('Print the file') }}</a>
         @if ($prospect->hasLocation())<a href="https://www.google.com/maps/dir/?api=1&destination={{ $prospect->lat }},{{ $prospect->lng }}" target="_blank" rel="noopener" class="btn-ghost">{{ __('Directions') }}</a>@endif
         @if ($admin->doesFieldVisits() && $prospect->isOpen())
@@ -74,6 +81,20 @@
                     </div>
                 @endif
             </section>
+
+            @if ($prospect->isOpen())
+                {{-- the menu photos on Google Maps decide what the WhatsApp offer asks for --}}
+                <form method="post" action="{{ route('admin.crm.prospects.menu', $prospect) }}" class="card space-y-3" data-prospect-menu>
+                    @csrf
+                    <h2 class="section-title">{{ __('Menu photos') }}</h2>
+                    <p class="text-sm text-navy-600">{{ __('Open its page on Google Maps and look at the photos and the menu tab. If the menu is there, download the photos to build the trial menu, and the WhatsApp offer asks to send them the link. If not, the offer asks them for a photo of the menu.') }}</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="{{ $prospect->mapsUrl() }}" target="_blank" rel="noopener" class="btn-navy">{{ __('Open on Google Maps') }}</a>
+                        <button name="has_menu" value="1" @class(['btn', 'bg-emerald-600 text-white' => $prospect->has_menu === true, 'border border-navy-200 text-navy-700' => $prospect->has_menu !== true])>{{ __('The menu is there') }}</button>
+                        <button name="has_menu" value="0" @class(['btn', 'bg-navy-800 text-white' => $prospect->has_menu === false, 'border border-navy-200 text-navy-700' => $prospect->has_menu !== false])>{{ __('No menu photos') }}</button>
+                    </div>
+                </form>
+            @endif
 
             @if ($prospect->phone && $prospect->isOpen())
                 @php($eghubReady = \App\Services\Crm\WhatsAppOffer::fromEgHubIsReady())

@@ -9,6 +9,7 @@ use App\Models\TenantSetting;
 use App\Notifications\ScheduledTaskFailed;
 use App\Notifications\WhatsAppTemplatesChanged;
 use App\Services\Corporate\CorporateBookings;
+use App\Services\Crm\ProspectContacts;
 use App\Services\Entitlements;
 use App\Services\ErrorAlert;
 use App\Services\Loyalty\LoyaltyService;
@@ -165,6 +166,11 @@ Artisan::command('eghub:welcome-new-restaurants', function (PlatformInbox $inbox
     $this->info('welcomed: '.$inbox->welcomeNewRestaurants());
 })->purpose('Send the WhatsApp welcome to restaurants that signed up and were not welcomed yet');
 Schedule::command('eghub:welcome-new-restaurants')->everyFiveMinutes()->withoutOverlapping(10);
+Artisan::command('eghub:prospect-contacts {--limit=30 : Places per step in one run}', function (ProspectContacts $contacts) {
+    $r = $contacts->run(max(1, (int) $this->option('limit')));
+    $this->info("asked Google: {$r['asked']} · websites: {$r['websites']} · sites read: {$r['read']} · emails: {$r['emails']}");
+})->purpose('Sales places: ask Google Maps for the website of places imported without one, and read an email from each website');
+Schedule::command('eghub:prospect-contacts')->dailyAt('05:10')->withoutOverlapping(30);
 // jobs waiting too long mean the queue is stuck: orders' messages and emails are not going out
 Schedule::call(function () {
     $oldest = DB::table('jobs')->min('created_at');

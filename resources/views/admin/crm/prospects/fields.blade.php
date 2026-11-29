@@ -12,6 +12,12 @@
         @error('phone')<p class="field-error">{{ $message }}</p>@enderror</div>
     <div><label class="field-label" for="pf-phone2">{{ __('Another number') }}</label>
         <input id="pf-phone2" class="field" name="phone2" value="{{ old('phone2', $p->phone2) }}" dir="ltr" inputmode="tel" maxlength="20"></div>
+    <div><label class="field-label" for="pf-email">{{ __('Email') }}</label>
+        <input id="pf-email" class="field" type="email" name="email" value="{{ old('email', $p->email) }}" dir="ltr" maxlength="150">
+        @error('email')<p class="field-error">{{ $message }}</p>@enderror</div>
+    <div><label class="field-label" for="pf-website">{{ __('Website or page') }}</label>
+        <input id="pf-website" class="field" type="url" name="website" value="{{ old('website', $p->website) }}" dir="ltr" maxlength="255" placeholder="https://">
+        @error('website')<p class="field-error">{{ $message }}</p>@enderror</div>
     <div><label class="field-label" for="pf-owner">{{ __('Owner or decision maker') }}</label>
         <input id="pf-owner" class="field" name="owner_name" value="{{ old('owner_name', $p->owner_name) }}" maxlength="100"></div>
     <div><label class="field-label" for="pf-gov">{{ __('Governorate') }}</label>

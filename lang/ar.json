@@ -8044,5 +8044,12 @@
     "The cashier counts the drawer and writes what is in it; the expected cash and the difference show only to the owner and the managers, so a shortage or a surplus is recorded as it is.": "الكاشير يعدّ الدرج ويكتب اللي فيه؛ المتوقع والفرق بيظهروا للمالك والمديرين بس، فأي عجز أو زيادة بيتسجل على حقيقته.",
     "Blind count: count the drawer and write what you find.": "العدّ أعمى: عدّ الدرج واكتب اللي لقيته.",
     "Shift closed. The manager reviews the count.": "اتقفلت الوردية. المدير هيراجع العدّ.",
-    "Close your shift first: the count is blind, the report opens after it.": "اقفل ورديتك الأول: العدّ أعمى، والتقرير بيفتح بعد التقفيل."
+    "Close your shift first: the count is blind, the report opens after it.": "اقفل ورديتك الأول: العدّ أعمى، والتقرير بيفتح بعد التقفيل.",
+    "Website or page": "الموقع أو الصفحة",
+    "Its page on Google Maps": "صفحته على خرائط جوجل",
+    "Menu photos": "صور المنيو",
+    "Open its page on Google Maps and look at the photos and the menu tab. If the menu is there, download the photos to build the trial menu, and the WhatsApp offer asks to send them the link. If not, the offer asks them for a photo of the menu.": "افتح صفحته على خرائط جوجل وبص على الصور وتبويب المنيو. لو المنيو موجود نزّل الصور عشان تجهز المنيو التجريبي، وعرض الواتساب هيسأله نبعتله اللينك. ولو مش موجود العرض هيطلب منه صورة المنيو.",
+    "Open on Google Maps": "افتح على خرائط جوجل",
+    "The menu is there": "المنيو موجود",
+    "No menu photos": "مفيش صور منيو"
 }

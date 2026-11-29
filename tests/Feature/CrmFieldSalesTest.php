@@ -12,8 +12,10 @@ use App\Models\SalesTarget;
 use App\Services\Crm\CallScript;
 use App\Services\Crm\GooglePlacesSearch;
 use App\Services\Crm\PlaceImporter;
+use App\Services\Crm\ProspectContacts;
 use App\Services\Crm\TeamStats;
 use App\Services\Crm\WhatsAppOffer;
+use App\Services\DomainDns;
 use App\Support\SalesPlan;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
@@ -148,7 +150,7 @@ class CrmFieldSalesTest extends TenantTestCase
         Http::fake(function ($request) use ($place, $full) {
             if ($request['textQuery'] === 'كافيهات') {
                 return Http::response(['places' => [
-                    $place('coffee', ['coffee_shop', 'food'], ['nationalPhoneNumber' => '0100 123 4567']),
+                    $place('coffee', ['coffee_shop', 'food'], ['nationalPhoneNumber' => '0100 123 4567', 'websiteUri' => 'https://coffee.test/']),
                     $place('plain', ['point_of_interest', 'establishment']),
                     $place('pharmacy', ['pharmacy', 'establishment']),
                     $place('closed', ['cafe'], ['businessStatus' => 'CLOSED_PERMANENTLY']),
@@ -171,6 +173,8 @@ class CrmFieldSalesTest extends TenantTestCase
         $coffee = Prospect::query()->where('external_ref', 'google:coffee')->first();
         $this->assertSame(['cafe', '01001234567', 'طنطا', 'google'], [$coffee->category, $coffee->phone, $coffee->city, $coffee->source]);
         $this->assertSame('cafe', Prospect::query()->where('external_ref', 'google:plain')->value('category'));
+        // the website comes with the search, so these places are not asked again one by one
+        $this->assertSame(['https://coffee.test/', true], [$coffee->website, $coffee->website_checked_at !== null]);
         foreach (['pharmacy', 'closed', 'same'] as $skipped) {
             $this->assertFalse(Prospect::query()->where('external_ref', "google:$skipped")->exists());
         }
@@ -242,7 +246,8 @@ class CrmFieldSalesTest extends TenantTestCase
         $text = rawurldecode($url);
         $this->assertStringContainsString('مطعم الأصيل', $text);
         $this->assertStringContainsString('Mona', $text);
-        $this->assertStringContainsString('wa.me/201289500020', $text);
+        $this->assertStringContainsString('صورة المنيو', $text); // nobody saw its menu on the map: the offer asks for a photo
+        $this->assertStringNotContainsString('http', substr($text, strlen('https://wa.me/'))); // a first message carries no link
         $place->refresh();
         $this->assertSame(['contacted', $mona->id], [$place->stage, $place->caller_id]);
         $this->assertTrue($place->next_follow_up_at->isFuture());
@@ -250,6 +255,63 @@ class CrmFieldSalesTest extends TenantTestCase
 
         $this->post($this->adminUrl("/crm/prospects/{$place->id}/whatsapp-offer"))->assertSessionHasErrors('offer');
         $this->assertSame(1, $place->events()->where('type', 'whatsapp')->count());
+    }
+
+    public function test_a_place_with_menu_photos_on_the_map_is_asked_for_a_yes_and_the_others_for_a_photo(): void
+    {
+        $mona = $this->admin('sales', 'Mona Caller');
+        $offer = app(WhatsAppOffer::class);
+        $place = $this->place(['name' => 'مطعم الأصيل', 'phone' => '01066666666', 'external_ref' => 'google:abc123']);
+        $next = $this->place(['name' => 'كافيه النيل', 'phone' => '01055555555']);
+
+        $page = $this->actingAs($mona, 'admin')->get($this->adminUrl("/crm/prospects/{$place->id}"))->assertOk();
+        $page->assertSee('query_place_id=abc123', false);
+        $this->assertStringContainsString('ابعتلي صورة المنيو', $offer->text($place, $mona));
+        $this->assertNotSame($offer->text($place, $mona), str_replace($next->name, $place->name, $offer->text($next, $mona))); // two wordings, not one text for all
+
+        $this->post($this->adminUrl("/crm/prospects/{$place->id}/menu"), ['has_menu' => '1'])->assertRedirect();
+
+        $text = $offer->text($place->refresh(), $mona);
+        $this->assertTrue($place->has_menu);
+        $this->assertStringContainsString('جوجل', $text);
+        $this->assertStringNotContainsString('ابعتلي صورة المنيو', $text);
+        $this->assertStringContainsString('مش هبعت تاني', $text);
+
+        $this->actingAs($this->admin('field_sales', 'Omar Field'), 'admin')
+            ->post($this->adminUrl("/crm/prospects/{$place->id}/menu"), ['has_menu' => '0'])->assertForbidden();
+        $this->assertTrue($place->refresh()->has_menu);
+    }
+
+    public function test_old_google_places_get_their_website_and_an_email_is_read_only_from_a_site_of_their_own(): void
+    {
+        config(['services.google_places.key' => 'test-key', 'services.google_places.details_monthly_limit' => 2]);
+        $this->mock(DomainDns::class, fn ($dns) => $dns->shouldReceive('resolve')->andReturnUsing(fn (string $host) => $host === 'inside.test' ? '10.0.0.5' : '93.184.216.34'));
+        $noPhone = $this->place(['name' => 'No phone', 'external_ref' => 'google:nophone']);
+        $withPhone = $this->place(['name' => 'With phone', 'phone' => '01066666666', 'external_ref' => 'google:withphone']);
+        $third = $this->place(['name' => 'Third', 'phone' => '01055555555', 'external_ref' => 'google:third']);
+        $page = $this->place(['name' => 'Page only', 'phone' => '01044444444', 'website' => 'https://www.facebook.com/pageonly']);
+        $inside = $this->place(['name' => 'Inside', 'phone' => '01033333333', 'website' => 'http://inside.test/']);
+        $lost = $this->place(['name' => 'Lost', 'stage' => 'lost', 'external_ref' => 'google:lost']);
+        Http::fake([
+            'places.googleapis.com/v1/places/nophone' => Http::response(['websiteUri' => 'http://grill.test/']),
+            'places.googleapis.com/v1/places/withphone' => Http::response([]),
+            'https://www.grill.test/contact-us' => Http::response('<a href="mailto:Info@Grill.test?subject=hi">mail us</a>'),
+            'https://www.grill.test/' => Http::response('<img src="logo@2x.png"><a href="/contact-us">Contact</a>'),
+            'http://grill.test/' => Http::response('', 301, ['Location' => 'https://www.grill.test/']),
+        ]);
+
+        $done = app(ProspectContacts::class)->run(10);
+
+        $this->assertSame(['asked' => 2, 'websites' => 1, 'read' => 3, 'emails' => 1], $done); // the third waits: this month's limit is 2
+        $this->assertSame(['http://grill.test/', 'info@grill.test'], [$noPhone->refresh()->website, $noPhone->email]);
+        $this->assertSame([null, true], [$withPhone->refresh()->website, $withPhone->website_checked_at !== null]);
+        $this->assertNull($third->refresh()->website_checked_at);
+        $this->assertSame([null, null], [$page->refresh()->email, $inside->refresh()->email]);
+        $this->assertNull($lost->refresh()->website_checked_at);
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'facebook.com') || str_contains($request->url(), 'inside.test') || str_contains($request->url(), 'places/lost'));
+        $this->assertSame(2, GooglePlacesSearch::detailsUsedThisMonth());
+
+        $this->assertSame(['asked' => 0, 'websites' => 0, 'read' => 0, 'emails' => 0], app(ProspectContacts::class)->run(10)); // nothing is asked or read twice
     }
 
     public function test_the_whatsapp_offer_stops_at_the_daily_limit_and_stays_with_the_callers(): void

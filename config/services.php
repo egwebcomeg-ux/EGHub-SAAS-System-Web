@@ -74,11 +74,13 @@ return [
     ],
 
     // «استيراد أماكن» from Google Maps (App\Services\Crm\GooglePlacesSearch). Google bills each request; the monthly
-    // limit stays inside its free 1,000 requests a month for searches that read the phone number.
+    // limit stays inside its free 1,000 requests a month for searches that read the phone number. The website of a
+    // place imported earlier is a Place Details request, billed and limited on its own (details_monthly_limit).
     'google_places' => [
         'key' => env('GOOGLE_PLACES_KEY'),
         'import_limit' => (int) env('GOOGLE_PLACES_IMPORT_LIMIT', 50),
         'monthly_limit' => (int) env('GOOGLE_PLACES_MONTHLY_LIMIT', 900),
+        'details_monthly_limit' => (int) env('GOOGLE_PLACES_DETAILS_MONTHLY_LIMIT', 900),
     ],
 
     // The hosting account EgHub runs on (App\Services\HostingDomains): approving a restaurant's domain adds it there

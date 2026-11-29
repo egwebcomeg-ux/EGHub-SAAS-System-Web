@@ -186,12 +186,21 @@ class ProspectsController extends Controller
         }
         $stage = $prospect->stage === 'new' ? 'contacted' : null;
         $prospect->events()->create(['type' => 'whatsapp', 'admin_id' => $admin->id, 'outcome' => 'sent', 'notes' => __('Trial menu offer'),
-            'meta' => array_filter(['offer' => true, 'from' => $stage ? $prospect->stage : null, 'to' => $stage])]);
+            'meta' => array_filter(['offer' => true, 'wording' => $offer->wording($prospect), 'from' => $stage ? $prospect->stage : null, 'to' => $stage])]);
         $prospect->update(array_filter(['stage' => $stage]) + [
             'last_contact_at' => now(), 'next_follow_up_at' => now()->addDays(WhatsAppOffer::FOLLOW_UP_DAYS), 'caller_id' => $prospect->caller_id ?? $admin->id,
         ]);
 
         return redirect()->away($offer->url($prospect, $admin));
+    }
+
+    /** What the sales person saw on the place's Google Maps page: photos of its menu, or none. It picks the offer's wording. */
+    public function menu(Request $request, Prospect $prospect): RedirectResponse
+    {
+        $data = $request->validate(['has_menu' => 'required|in:0,1']);
+        $prospect->update(['has_menu' => (bool) $data['has_menu']]);
+
+        return back()->with('ok', __('Saved.'));
     }
 
     /** The trial menu offer from the EgHub number, to a place that agreed on the phone to hear from us. */
@@ -401,6 +410,8 @@ class ProspectsController extends Controller
                 }
             }],
             'phone2' => 'nullable|string|max:20',
+            'email' => 'nullable|email|max:150',
+            'website' => 'nullable|url:http,https|max:255',
             'owner_name' => 'nullable|string|max:100',
             'branches' => 'nullable|integer|min:1|max:500',
             'current_system' => 'nullable|string|max:100',
@@ -424,6 +435,7 @@ class ProspectsController extends Controller
             'lat' => isset($data['lat']) && $data['lat'] !== '' ? (float) $data['lat'] : null,
             'lng' => isset($data['lng']) && $data['lng'] !== '' ? (float) $data['lng'] : null,
             'phone2' => $text('phone2') !== '' ? normalize_phone($text('phone2')) : null,
+            'email' => $text('email') !== '' ? mb_strtolower($text('email')) : null, 'website' => $text('website') ?: null,
             'owner_name' => $text('owner_name'), 'branches' => isset($data['branches']) ? (int) $data['branches'] : null,
             'current_system' => $text('current_system'),
             'has_delivery' => isset($data['has_delivery']) && $data['has_delivery'] !== '' ? (bool) $data['has_delivery'] : null,

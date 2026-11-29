@@ -2,7 +2,6 @@
 
 namespace App\Services\Crm;
 
-use App\Models\Plan;
 use App\Models\PlatformAdmin;
 use App\Models\PlatformConversationMessage;
 use App\Models\Prospect;
@@ -14,7 +13,7 @@ use Illuminate\Support\Str;
 
 /**
  * The trial menu offer. A sales person sends it by hand from their own WhatsApp: the message opens ready on their phone
- * and they press send, and its link opens a chat with the EgHub number, where the place sends a photo of its menu. A
+ * and they press send; the place answers them there (a yes, or a photo of its menu) and they build the trial menu. A
  * place that agreed on the phone to hear from us can get it from the EgHub number itself (an approved Marketing
  * template, Meta's opt-in rule): its answer lands in «المحادثات». Each person has a daily limit on their own number so it
  * stays safe.
@@ -34,7 +33,7 @@ final class WhatsAppOffer
 
     public function canBeSentTo(Prospect $prospect): bool
     {
-        return filled($prospect->phone) && $prospect->isOpen() && filled(config('whatsapp.number'));
+        return filled($prospect->phone) && $prospect->isOpen();
     }
 
     public function sentRecently(Prospect $prospect): bool
@@ -73,18 +72,31 @@ final class WhatsAppOffer
 
     public function text(Prospect $prospect, PlatformAdmin $sender): string
     {
-        $freeItems = Plan::query()->where('code', 'free')->with('features')->first()?->entitlements()['limits']['menu_items'] ?? null;
-        $reply = 'https://wa.me/'.whatsapp_number((string) config('whatsapp.number')).'?text='.rawurlencode('عايز منيو تجريبي لـ '.$prospect->name);
-
-        return implode("\n", array_filter([
-            'أهلاً، معاك '.Str::before(trim($sender->name), ' ').' من EgHub 👋',
-            'شفنا '.$prospect->name.' وحابين نعملكم منيو QR كامل، تجربة ببلاش لمدة '.TenantProvisioner::TRIAL_DAYS.' يوم، من غير أي التزام.',
-            'ابعتولنا صورة المنيو من هنا، وإحنا نجهزه ونبعتلكم اللينك تشوفوه:',
-            $reply,
-            $freeItems ? 'وبعد التجربة فيه باقة مجانية لحد '.$freeItems.' صنف، ومفيش عمولة على الطلبات.' : 'ومفيش عمولة على الطلبات.',
-            'لو مش مهتمين قولولنا ومش هنبعت تاني 🙏',
-        ]));
+        return strtr(self::WORDINGS[$this->wording($prospect)], [
+            '{sender}' => Str::before(trim($sender->name), ' '), '{place}' => $prospect->name, '{days}' => (string) TenantProvisioner::TRIAL_DAYS,
+        ]);
     }
+
+    /**
+     * Which opening this place gets. One whose menu photos are on Google Maps is asked whether we may build its menu
+     * from them; any other is asked for a photo of its menu. Each has two wordings, so a number never sends the same
+     * text to everyone, and a place keeps the wording it got.
+     */
+    public function wording(Prospect $prospect): string
+    {
+        return ($prospect->has_menu ? 'menu' : 'ask').'-'.($prospect->id % 2);
+    }
+
+    /**
+     * The openings: short, a question the place answers, a way out, and no link (a first message with a link from a
+     * number the place does not know is what WhatsApp and people report). The link goes after they answer.
+     */
+    private const WORDINGS = [
+        'menu-0' => "أهلاً، معاك {sender} من EgHub 👋\nشفنا صور منيو {place} على خرائط جوجل، وحابين نعملكم منها منيو QR بالصور، تجربة ببلاش {days} يوم ومن غير أي التزام.\nأجهزه وأبعت لحضرتك اللينك تشوفه؟\nولو مش مهتمين قولولي ومش هبعت تاني 🙏",
+        'menu-1' => "أهلاً بحضرتك، أنا {sender} من EgHub.\nبنعمل منيو QR للمطاعم والكافيهات، ولقينا صور منيو {place} على جوجل.\nينفع أجهزه لحضرتك وتجربه {days} يوم ببلاش؟ هبعتلك اللينك أول ما يخلص.\nولو مش مناسب قولي ومش هبعت تاني 🙏",
+        'ask-0' => "أهلاً، معاك {sender} من EgHub 👋\nحابين نعمل لـ {place} منيو QR كامل بالصور، تجربة ببلاش {days} يوم ومن غير أي التزام.\nممكن تبعتلي صورة المنيو هنا، وأجهزه وأبعتلك اللينك تشوفه؟\nولو مش مهتمين قولولي ومش هبعت تاني 🙏",
+        'ask-1' => "أهلاً بحضرتك، أنا {sender} من EgHub.\nبنعمل منيو QR للمطاعم والكافيهات، وحابين نجهز واحد لـ {place} تجربه {days} يوم ببلاش.\nلو تمام ابعتلي صورة المنيو هنا وهبعتلك اللينك أول ما يخلص.\nولو مش مناسب قولي ومش هبعت تاني 🙏",
+    ];
 
     /** The place that got the offer, or came from one of our ads, and whose owner writes from this number. */
     public function placeWritingFrom(string $phone): ?Prospect

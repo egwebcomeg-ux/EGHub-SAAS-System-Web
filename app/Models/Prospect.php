@@ -61,6 +61,9 @@ class Prospect extends Model
             'lat' => 'float',
             'lng' => 'float',
             'has_delivery' => 'boolean',
+            'has_menu' => 'boolean',
+            'website_checked_at' => 'datetime',
+            'email_checked_at' => 'datetime',
             'branches' => 'integer',
             'score' => 'integer',
             'next_follow_up_at' => 'datetime',
@@ -162,6 +165,20 @@ class Prospect extends Model
     public function sourceLabel(): string
     {
         return Lead::pick(self::SOURCES[$this->source] ?? [$this->source, $this->source]);
+    }
+
+    /**
+     * The place's page on Google Maps, where its photos and its menu are. A link, not a request to Google: it costs
+     * nothing. A place Google gave us opens by its id, any other is searched by name and city.
+     */
+    public function mapsUrl(): string
+    {
+        $query = ['api' => 1, 'query' => trim($this->name.' '.$this->city)];
+        if (str_starts_with((string) $this->external_ref, 'google:')) {
+            $query['query_place_id'] = substr((string) $this->external_ref, 7);
+        }
+
+        return 'https://www.google.com/maps/search/?'.http_build_query($query);
     }
 
     /** "طنطا · شارع البحر" for lists. */
