@@ -94,6 +94,20 @@
         </header>
         <main class="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-6">
             <x-flash />
+            {{-- Meta stopped the EgHub number from sending: said on every page until an answer goes out again --}}
+            @if ($admin->allows('inbox.manage') && ($whatsappBlockedSince = \App\Services\WhatsApp\PlatformSending::blockedSince()))
+                @php($whatsappUnanswered = \App\Services\WhatsApp\PlatformSending::unanswered())
+                @php($whatsappBackup = \App\Services\WhatsApp\PlatformSending::backupNumber())
+                <div class="mb-4 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-900" role="alert" data-whatsapp-blocked>
+                    <p class="font-bold">{{ __('WhatsApp answers are not going out since :time', ['time' => local_time($whatsappBlockedSince, 'Y/m/d H:i')]) }}</p>
+                    <p class="mt-1">{{ __('Meta refuses messages from the EgHub number (:reason). People can still write, but nothing reaches them.', ['reason' => \App\Services\WhatsApp\PlatformSending::reason()]) }}</p>
+                    <p class="mt-1">
+                        @if ($whatsappUnanswered > 0)<a class="font-bold underline" href="{{ route('admin.inbox') }}" data-whatsapp-unanswered>{{ trans_choice('{1} One conversation waits without an answer.|[2,*] :count conversations wait without an answer.', $whatsappUnanswered, ['count' => $whatsappUnanswered]) }}</a>@endif
+                        @if ($whatsappBackup !== ''){{ __('The site\'s WhatsApp links open :number for now.', ['number' => $whatsappBackup]) }}
+                        @else<a class="font-bold underline" href="{{ route('admin.settings') }}">{{ __('Set a backup WhatsApp number in the settings.') }}</a>@endif
+                    </p>
+                </div>
+            @endif
             @yield('content')
             @if (auth('admin')->user()?->allows('crm.manage'))
                 @include('admin.crm.calls.live-banner')

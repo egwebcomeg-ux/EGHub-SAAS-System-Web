@@ -9,6 +9,7 @@ use App\Models\Testimonial;
 use App\Services\Seo\EgwebClients;
 use App\Services\Seo\SiteShowcase;
 use App\Services\Seo\SocialProof;
+use App\Services\WhatsApp\PlatformSending;
 use App\Support\SiteModules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,7 +85,7 @@ class LandingController extends Controller
     /** Cancellation and refunds of subscriptions, with the support contacts from admin › settings. */
     public function refund(): View
     {
-        $whatsapp = trim((string) (PlatformSetting::get('support_whatsapp') ?: PlatformSetting::get('sales_whatsapp')));
+        $whatsapp = PlatformSending::contact('support_whatsapp', 'sales_whatsapp');
 
         return view('landing.refund', [
             'contactEmail' => trim((string) (PlatformSetting::get('support_email') ?: PlatformSetting::get('contact_email'))),

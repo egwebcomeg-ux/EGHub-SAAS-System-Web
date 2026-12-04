@@ -21,12 +21,12 @@ use Illuminate\View\View;
 class SettingsController extends Controller
 {
     /** The new value of these goes in the activity log: where restaurants send their money and who they call. */
-    private const AUDITED_VALUES = ['pay_instapay_enabled', 'pay_instapay_handle', 'pay_vodafone_enabled', 'pay_vodafone_number', 'gateway_kashier_enabled', 'support_whatsapp', 'sales_whatsapp'];
+    private const AUDITED_VALUES = ['pay_instapay_enabled', 'pay_instapay_handle', 'pay_vodafone_enabled', 'pay_vodafone_number', 'gateway_kashier_enabled', 'support_whatsapp', 'sales_whatsapp', 'backup_whatsapp'];
 
     public const KEYS = [
         'pay_instapay_enabled', 'pay_instapay_handle', 'pay_vodafone_enabled', 'pay_vodafone_number', 'pay_instructions',
         'gateway_kashier_enabled', 'kashier_methods', 'kashier_installments_min', 'support_whatsapp', 'support_email',
-        'sales_whatsapp', 'contact_email', 'server_ip', 'domain_cart_url',
+        'sales_whatsapp', 'backup_whatsapp', 'contact_email', 'server_ip', 'domain_cart_url',
         // launch offer (App\Billing\LaunchOffer): the second branch free for the first year of a Complete subscription
         'launch_offer_branch_enabled', 'launch_offer_branch_ends',
         // last day of the launch price next to the crossed-out price (App\Models\Plan::showsLaunchDiscount)
@@ -79,6 +79,7 @@ class SettingsController extends Controller
             'support_whatsapp' => 'nullable|string|max:20',
             'support_email' => 'nullable|email|max:120',
             'sales_whatsapp' => 'nullable|string|max:20',
+            'backup_whatsapp' => 'nullable|string|max:20',
             'contact_email' => 'nullable|email|max:120',
             'platform_meta_pixel' => 'nullable|digits_between:10,20',
             'server_ip' => 'nullable|ip',

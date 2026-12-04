@@ -6,7 +6,7 @@
     // footer contact block: sales and support WhatsApp numbers and the public email, each shown only when set
     $contacts = [];
     foreach (['sales_whatsapp' => __('Sales'), 'support_whatsapp' => __('Support')] as $contactKey => $contactLabel) {
-        $contactNumber = trim((string) \App\Models\PlatformSetting::get($contactKey));
+        $contactNumber = \App\Services\WhatsApp\PlatformSending::contact($contactKey);
         if ($contactNumber !== '') {
             $contacts[] = ['label' => $contactLabel, 'text' => $contactNumber, 'href' => 'https://wa.me/' . whatsapp_number($contactNumber), 'icon' => 'chat'];
         }

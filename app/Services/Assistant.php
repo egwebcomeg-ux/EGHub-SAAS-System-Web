@@ -6,7 +6,7 @@ use App\Billing\LaunchOffer;
 use App\Billing\OnlinePayments;
 use App\Models\AddonPrice;
 use App\Models\Plan;
-use App\Models\PlatformSetting;
+use App\Services\WhatsApp\PlatformSending;
 use App\Services\WhatsApp\WhatsApp;
 use App\Support\SiteModules;
 use Illuminate\Http\Client\ConnectionException;
@@ -50,7 +50,7 @@ final class Assistant
     /** Sales WhatsApp in wa.me form (digits with country code), or '' when none is set. */
     public static function salesWhatsApp(): string
     {
-        $number = trim((string) (PlatformSetting::get('sales_whatsapp') ?: PlatformSetting::get('support_whatsapp')));
+        $number = PlatformSending::contact('sales_whatsapp', 'support_whatsapp');
 
         return $number !== '' ? whatsapp_number($number) : '';
     }

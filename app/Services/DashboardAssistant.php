@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Plan;
-use App\Models\PlatformSetting;
 use App\Models\User;
+use App\Services\WhatsApp\PlatformSending;
 use App\Support\DashboardApps;
 use App\Support\DashboardHelp;
 use App\Support\Tutorials;
@@ -36,7 +36,7 @@ final class DashboardAssistant
     /** Support's WhatsApp in wa.me form, or ''. */
     public static function supportWhatsApp(): string
     {
-        $number = trim((string) (PlatformSetting::get('support_whatsapp') ?: PlatformSetting::get('sales_whatsapp')));
+        $number = PlatformSending::contact('support_whatsapp', 'sales_whatsapp');
 
         return $number !== '' ? whatsapp_number($number) : '';
     }

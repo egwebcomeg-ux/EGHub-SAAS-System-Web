@@ -335,8 +335,14 @@ final class PlatformInbox
         try {
             $id = $send();
             $row->update(['status' => 'sent', 'provider_id' => mb_substr($id, 0, 255)]);
+            if ($conversation->isWhatsApp()) {
+                PlatformSending::succeeded();
+            }
         } catch (WhatsAppException $e) {
             $row->update(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 255)]);
+            if ($conversation->isWhatsApp()) {
+                PlatformSending::failed($e);
+            }
         }
         $conversation->forceFill(['last_message_at' => now()])->save();
 

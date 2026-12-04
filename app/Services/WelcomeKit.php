@@ -6,6 +6,7 @@ use App\Models\PlatformSetting;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\WelcomeKitReady;
+use App\Services\WhatsApp\PlatformSending;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\URL;
@@ -139,7 +140,7 @@ final class WelcomeKit
     public static function support(): array
     {
         return [
-            'whatsapp' => trim((string) PlatformSetting::get('support_whatsapp', '')),
+            'whatsapp' => PlatformSending::contact('support_whatsapp'),
             'email' => trim((string) PlatformSetting::get('support_email', '')),
         ];
     }

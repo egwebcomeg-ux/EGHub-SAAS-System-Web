@@ -4,10 +4,10 @@ namespace App\Http\Controllers\Platform;
 
 use App\Http\Controllers\Controller;
 use App\Models\PlatformAdmin;
-use App\Models\PlatformSetting;
 use App\Models\ServiceRequest;
 use App\Notifications\ServiceRequested;
 use App\Services\Qr;
+use App\Services\WhatsApp\PlatformSending;
 use App\Support\SiteServices;
 use App\Support\StandStyles;
 use Illuminate\Http\RedirectResponse;
@@ -24,7 +24,7 @@ class ServicesController extends Controller
 
     public function index(Request $request): View
     {
-        $whatsapp = (string) PlatformSetting::get('support_whatsapp');
+        $whatsapp = PlatformSending::contact('support_whatsapp');
         $prefill = $this->standPrefill($request);
         $print = SiteServices::find('print');
 

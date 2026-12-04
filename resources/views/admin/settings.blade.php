@@ -105,6 +105,8 @@
         <div><label class="field-label">{{ __('Sales WhatsApp') }}</label><input class="field" name="sales_whatsapp" value="{{ $s['sales_whatsapp'] }}" dir="ltr" placeholder="010xxxxxxxx"></div>
         <div><label class="field-label">{{ __('Support email') }}</label><input class="field" name="support_email" type="email" value="{{ $s['support_email'] }}" dir="ltr"></div>
         <div><label class="field-label">{{ __('Public contact email (site footer)') }}</label><input class="field" name="contact_email" type="email" value="{{ $s['contact_email'] }}" dir="ltr" placeholder="hi@eghub.app"></div>
+        <div class="sm:col-span-2"><label class="field-label" for="s-backup-whatsapp">{{ __('Backup WhatsApp') }}</label><input class="field sm:max-w-xs" id="s-backup-whatsapp" name="backup_whatsapp" value="{{ $s['backup_whatsapp'] }}" dir="ltr" placeholder="010xxxxxxxx">
+            <p class="mt-1 text-xs text-navy-500">{{ __('A phone someone answers from. When Meta stops the EgHub number from sending, the site's WhatsApp links open this number until sending works again.') }}</p></div>
         <p class="text-xs text-navy-500 sm:col-span-2">{{ __('The site footer shows the sales and support numbers as WhatsApp links and the public email; empty fields are hidden.') }}</p>
     </div>
 
