@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Domain;
 use App\Models\Feedback;
 use App\Models\Tenant;
+use App\Services\Seo\Directory;
 use App\Services\Settings;
 use App\Support\OpeningHours;
 use Tests\TenantTestCase;
@@ -87,6 +88,26 @@ class SeoProfileTest extends TenantTestCase
         $this->assertSame('MenuSection', $menu['hasMenuSection'][0]['@type']);
         $this->assertSame(['@type' => 'Offer', 'price' => '65.00', 'priceCurrency' => 'EGP'], $menu['hasMenuSection'][0]['hasMenuItem'][0]['offers']);
         $this->assertSame('Latte', $menu['hasMenuSection'][0]['hasMenuItem'][0]['name']);
+    }
+
+    public function test_an_email_or_a_phone_in_the_area_is_refused_and_one_already_saved_never_reaches_a_public_page(): void
+    {
+        $a = $this->restaurant('cafe-a');
+        $this->item($a, 'Latte', 65);
+        foreach (['owner@gmail.com', 'https://fb.com/rosto', '0101 111 2222'] as $notAPlace) {
+            $this->actingAs($this->owner($a))->post($this->dashUrl('/settings'), self::BASE + ['area' => $notAPlace])->assertSessionHasErrors('area');
+        }
+        $this->actingAs($this->owner($a))->post($this->dashUrl('/settings'), self::BASE + ['area' => 'شارع 9'])->assertSessionHasNoErrors();
+
+        // saved before the rule (a browser filled the field with the owner's email)
+        $this->profile($a, ['brand_name' => 'روستو', 'city' => 'tanta', 'area' => 'owner@gmail.com']);
+
+        foreach (['', 'about'] as $page) {
+            $html = $this->get($this->pathUrl('cafe-a', $page))->assertOk()
+                ->assertSee('<title>منيو روستو في طنطا | EgHub</title>', false)->getContent();
+            $this->assertStringNotContainsString('owner@gmail.com', $html);
+        }
+        $this->assertSame('', Directory::cards([$a])[0]['area']);
     }
 
     public function test_restaurant_profile_without_ratings_feature_or_hours_publishes_nothing_wrong(): void

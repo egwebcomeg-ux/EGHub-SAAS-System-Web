@@ -102,7 +102,12 @@ class SettingsController extends Controller
             'tiktok' => 'nullable|url|max:200',
             'google_review_url' => 'nullable|url|max:300',
             'city' => ['nullable', Rule::in(array_keys(Cities::ALL))],
-            'area' => 'nullable|string|max:60',
+            // shown in the page title and on Google: the name of a place, never an email, a link or a phone number
+            'area' => ['nullable', 'string', 'max:60', function (string $attribute, mixed $value, \Closure $fail) {
+                if (Cities::area((string) $value) === '') {
+                    $fail(__('Write the name of the area only (e.g. Maadi), without an email, a link or a phone number. It is shown on Google.'));
+                }
+            }],
             'cuisine' => 'nullable|array|max:6',
             'cuisine.*' => [Rule::in(array_keys(Cuisines::ALL))],
             'short_description' => 'nullable|string|max:160',

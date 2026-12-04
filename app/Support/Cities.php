@@ -57,6 +57,19 @@ final class Cities
         return app()->getLocale() === 'en' ? self::ALL[$slug][1] : self::ALL[$slug][0];
     }
 
+    /**
+     * The area a restaurant typed, as it may be shown in public (page title, Google, the directory): "" when what was
+     * typed is not the name of a place but an email, a link or a phone number (a browser fills such fields by itself).
+     */
+    public static function area(?string $typed): string
+    {
+        $typed = trim((string) $typed);
+        $isContact = str_contains($typed, '@') || preg_match('#https?:|www\.|\.com\b#i', $typed)
+            || preg_match('/\d{7,}/u', (string) preg_replace('/[\s().+-]/u', '', $typed));
+
+        return $isContact ? '' : $typed;
+    }
+
     /** @return array<string, string> slug => name in the current language */
     public static function options(): array
     {

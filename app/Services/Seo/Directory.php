@@ -144,7 +144,7 @@ final class Directory
                 'name' => tr($s['brand_name'], $s['brand_name_en']) ?: (string) $t->name,
                 'logo' => $s['logo'] !== '' ? '/storage/'.$s['logo'] : null,
                 'city' => Cities::name($s['city']),
-                'area' => trim($s['area']),
+                'area' => Cities::area($s['area']),
                 'cuisines' => array_map(fn ($k) => Cuisines::name($k), Cuisines::parse($s['cuisine'])),
                 'type' => BusinessType::label(isset(BusinessType::TYPES[$s['business_type']]) ? $s['business_type'] : BusinessType::DEFAULT),
                 'description' => tr($s['short_description'], $s['short_description_en']),

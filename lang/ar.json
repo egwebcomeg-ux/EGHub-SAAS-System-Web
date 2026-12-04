@@ -1838,6 +1838,7 @@
     "Used on your page :url, in the EgHub restaurant directory and by Google.": "بتظهر في صفحتك :url، وفي دليل مطاعم EgHub، وفي جوجل.",
     "City": "المدينة",
     "e.g. Maadi": "مثلاً: المعادي",
+    "Write the name of the area only (e.g. Maadi), without an email, a link or a phone number. It is shown on Google.": "اكتب اسم المنطقة بس (مثلاً: المعادي)، من غير إيميل أو لينك أو رقم تليفون. الاسم ده بيظهر على جوجل.",
     "What you serve (up to 6)": "بتقدّم إيه (لحد 6)",
     "Short description (Arabic)": "وصف قصير (عربي)",
     "Short description (English)": "وصف قصير (إنجليزي)",
@@ -8051,5 +8052,19 @@
     "Open its page on Google Maps and look at the photos and the menu tab. If the menu is there, download the photos to build the trial menu, and the WhatsApp offer asks to send them the link. If not, the offer asks them for a photo of the menu.": "افتح صفحته على خرائط جوجل وبص على الصور وتبويب المنيو. لو المنيو موجود نزّل الصور عشان تجهز المنيو التجريبي، وعرض الواتساب هيسأله نبعتله اللينك. ولو مش موجود العرض هيطلب منه صورة المنيو.",
     "Open on Google Maps": "افتح على خرائط جوجل",
     "The menu is there": "المنيو موجود",
-    "No menu photos": "مفيش صور منيو"
+    "No menu photos": "مفيش صور منيو",
+    "WhatsApp: answers from the EgHub number are not going out": "واتساب: الردود من رقم EgHub مش بتخرج",
+    "Meta refused a message from the EgHub number. People can still write, but they get no answer until Meta lifts the restriction.": "Meta رفضت رسالة من رقم EgHub. الناس لسه تقدر تكتب، بس مش هيوصلهم رد لحد ما Meta تشيل القيد.",
+    "What Meta said: :reason": "اللي Meta قالته: :reason",
+    "Until then the site's WhatsApp links open the backup number :number.": "لحد ما ده يحصل، لينكات واتساب في الموقع بتفتح الرقم الاحتياطي :number.",
+    "No backup number is set, so the site still links the EgHub number. Add one in the settings.": "مفيش رقم احتياطي متسجل، فالموقع لسه بيفتح رقم EgHub. ضيف رقم من الإعدادات.",
+    "Answer the people who are waiting from another phone, and check the account status in Meta Business Support.": "رد على الناس اللي مستنية من موبايل تاني، وشوف حالة الحساب في Meta Business Support.",
+    "Open the conversations": "افتح المحادثات",
+    "WhatsApp answers are not going out since :time": "ردود واتساب مش بتخرج من :time",
+    "Meta refuses messages from the EgHub number (:reason). People can still write, but nothing reaches them.": "Meta بترفض الرسايل من رقم EgHub (:reason). الناس لسه تقدر تكتب، بس مفيش حاجة بتوصلهم.",
+    "{1} One conversation waits without an answer.|[2,*] :count conversations wait without an answer.": "{1} محادثة واحدة مستنية من غير رد.|{2} محادثتين مستنيين من غير رد.|[3,10] :count محادثات مستنية من غير رد.|[11,*] :count محادثة مستنية من غير رد.",
+    "The site's WhatsApp links open :number for now.": "لينكات واتساب في الموقع بتفتح :number دلوقتي.",
+    "Set a backup WhatsApp number in the settings.": "سجّل رقم واتساب احتياطي من الإعدادات.",
+    "Backup WhatsApp": "واتساب احتياطي",
+    "A phone someone answers from. When Meta stops the EgHub number from sending, the site's WhatsApp links open this number until sending works again.": "موبايل حد بيرد منه. لما Meta توقف رقم EgHub عن الإرسال، لينكات واتساب في الموقع بتفتح الرقم ده لحد ما الإرسال يرجع."
 }

@@ -105,7 +105,8 @@
             </div>
             <div>
                 <label class="field-label" for="area">{{ __('Area') }}</label>
-                <input class="field" id="area" name="area" value="{{ old('area', $s['area']) }}" maxlength="60" placeholder="{{ __('e.g. Maadi') }}">
+                <input class="field" id="area" name="area" value="{{ old('area', $s['area']) }}" maxlength="60" autocomplete="off" placeholder="{{ __('e.g. Maadi') }}">
+                @error('area')<div class="field-error">{{ $message }}</div>@enderror
             </div>
             <div class="sm:col-span-2">
                 <span class="field-label">{{ __('What you serve (up to 6)') }}</span>
@@ -571,7 +572,7 @@
                     </div>
                     <div>
                         <label class="field-label" for="meta_capi_token">{{ __('Access token (Events Manager → Settings → Conversions API)') }}</label>
-                        <input class="field" id="meta_capi_token" name="meta_capi_token" type="password" autocomplete="off" dir="ltr" placeholder="{{ $capiToken ? '••••••••' : '' }}">
+                        <input class="field" id="meta_capi_token" name="meta_capi_token" type="password" autocomplete="new-password" dir="ltr" placeholder="{{ $capiToken ? '••••••••' : '' }}">
                         @error('meta_capi_token')<div class="field-error">{{ $message }}</div>@enderror
                         @if ($capiToken)<label class="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" name="remove_meta_capi_token" value="1" class="size-4 accent-brand-600"> {{ __('Remove the saved token') }}</label>@endif
                         <p class="mt-1 text-xs text-navy-500">{{ __('Stored encrypted and never shown again.') }}</p>
@@ -637,7 +638,7 @@
                 </div>
                 <div>
                     <label class="field-label">{{ __('API key') }}</label>
-                    <input class="field" name="ai_key" type="password" autocomplete="off" dir="ltr" placeholder="{{ $aiKey ?: '' }}">
+                    <input class="field" name="ai_key" type="password" autocomplete="new-password" dir="ltr" placeholder="{{ $aiKey ?: '' }}">
                     @if ($aiKey)<label class="mt-1 flex items-center gap-2 text-xs"><input type="checkbox" name="remove_ai_key" value="1" class="size-4 accent-brand-600"> {{ __('Remove the saved key') }}</label>@endif
                     @error('ai_key')<div class="field-error">{{ $message }}</div>@enderror
                 </div>

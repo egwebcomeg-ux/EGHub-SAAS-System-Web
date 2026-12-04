@@ -46,7 +46,7 @@ final class RestaurantProfile
     {
         $sep = app()->getLocale() === 'ar' ? '، ' : ', ';
 
-        return implode($sep, array_filter([trim($this->settings['area']), $this->city()]));
+        return implode($sep, array_filter([Cities::area($this->settings['area']), $this->city()]));
     }
 
     /** @return list<string> */
@@ -235,7 +235,7 @@ final class RestaurantProfile
     private function address(?Branch $branch): ?array
     {
         $street = trim((string) $branch?->address);
-        $area = trim($this->settings['area']);
+        $area = Cities::area($this->settings['area']);
         $city = Cities::exists($this->settings['city']) ? Cities::ALL[$this->settings['city']][1] : '';
         if ($street === '' && $area === '' && $city === '') {
             return null;
