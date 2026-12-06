@@ -26,4 +26,18 @@ class EntitlementsCacheTest extends TenantTestCase
         $this->assertSame($first->allows('pos'), $again->allows('pos'));
         $this->actingAs($this->owner($a))->get($this->dashUrl('/'))->assertOk();
     }
+
+    public function test_a_loop_over_restaurants_forgets_its_memo_and_leaves_every_restaurants_cached_rights(): void
+    {
+        config(['cache.default' => 'file']);
+        Cache::flush();
+        $a = $this->restaurant('cafe-a');
+        Entitlements::for($a);
+        $version = Cache::get('entitlements:version');
+
+        Entitlements::forgetMemo();
+
+        $this->assertSame($version, Cache::get('entitlements:version'));
+        $this->assertNotNull(Cache::get('entitlements:'.(int) ($version ?? 1).':'.$a->getTenantKey()));
+    }
 }

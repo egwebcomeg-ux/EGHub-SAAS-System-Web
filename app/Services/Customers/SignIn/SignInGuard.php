@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * The limits around every guest sign-in method, per restaurant: 20 tries an hour from one IP, and a mobile is locked
- * for an hour after 5 wrong tries (for a day after 10 in a day), whether or not that mobile is a guest here, so the
- * answer never tells. Mobiles and IPs only appear hashed in the limiter keys. The restaurant's audit log gets one
+ * for an hour after 5 wrong tries (for a day after 10 in a day; after 3 for the order-number method, whose answer
+ * can be guessed), whether or not that mobile is a guest here, so the answer never tells. Mobiles and IPs only appear hashed in the limiter keys. The restaurant's audit log gets one
  * row per hour with counts only (signed in / wrong / blocked), no mobile, no IP.
  */
 final class SignInGuard
@@ -22,6 +22,9 @@ final class SignInGuard
     public const PHONE_LOCK_SECONDS = 3600;
 
     public const PHONE_FAILURES_PER_DAY = 10;
+
+    /** Methods whose secret is short: wrong tries a day before the mobile is locked for the day. */
+    public const DAY_LIMITS = ['order_number' => 3];
 
     public const AUDIT_ACTION = 'account.sign_in';
 
@@ -52,7 +55,7 @@ final class SignInGuard
 
         $failures = RateLimiter::hit($this->key('phone', $phone), self::PHONE_LOCK_SECONDS);
         $today = RateLimiter::hit($this->key('day', $phone), 86400);
-        if ($today >= self::PHONE_FAILURES_PER_DAY) {
+        if ($today >= (self::DAY_LIMITS[$method->key()] ?? self::PHONE_FAILURES_PER_DAY)) {
             Cache::put($lockKey, true, 86400);
         } elseif ($failures >= self::PHONE_FAILURES) {
             Cache::put($lockKey, true, self::PHONE_LOCK_SECONDS);

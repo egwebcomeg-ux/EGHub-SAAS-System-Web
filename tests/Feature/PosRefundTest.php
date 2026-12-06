@@ -164,6 +164,21 @@ class PosRefundTest extends TenantTestCase
         $this->assertSame(200.0, $balance());
     }
 
+    public function test_a_full_refund_after_a_line_went_back_in_cash_puts_only_the_rest_on_the_balance(): void
+    {
+        $this->actingAs($this->cashier)->postJson($this->dashUrl('/wallet/topup'), ['phone' => '01012345678', 'amount' => 200, 'method' => 'cash'])->assertOk();
+        $order = $this->sell(2, 'credit', ['customer_phone' => '01012345678']); // 120 from the balance, 80 left
+        $balance = fn () => (float) $this->as($this->tenant, fn () => Customer::query()->where('phone', '01012345678')->value('credit_balance'));
+
+        $this->refund($order, ['full' => false, 'lines' => [['order_item_id' => $order->items[0]->id, 'qty' => 1]], 'method' => 'cash'], $this->manager)
+            ->assertOk()->assertJsonPath('amount', 60);
+        $this->refund($this->order($order->id), ['full' => true], $this->manager)->assertOk()->assertJsonPath('amount', 60)->assertJsonPath('methods.credit', 60);
+
+        // 60 in cash and 60 on the balance: the 120 paid, never more
+        $this->assertSame(140.0, $balance());
+        $this->assertSame(120.0, (float) $this->order($order->id)->refunded_amount);
+    }
+
     public function test_unpaid_or_other_restaurants_orders_cannot_be_refunded(): void
     {
         $open = $this->actingAs($this->cashier)->postJson($this->dashUrl('/pos/orders'), [

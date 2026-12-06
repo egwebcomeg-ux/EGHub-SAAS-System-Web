@@ -41,10 +41,10 @@
     @if ($menuTheme['dark'])
         /* tinted notices (offers, warnings, errors, the accent badge) on dark templates */
         .bg-emerald-50, .bg-emerald-100 { background-color: rgba(16, 185, 129, .14) !important; }
-        .text-emerald-900, .text-emerald-800, .text-emerald-700 { color: #6EE7B7 !important; }
+        .text-emerald-950, .text-emerald-900, .text-emerald-800, .text-emerald-700 { color: #6EE7B7 !important; }
         .ring-emerald-200 { --tw-ring-color: rgba(16, 185, 129, .35) !important; }
         .bg-amber-50, .bg-amber-100 { background-color: rgba(245, 158, 11, .14) !important; }
-        .text-amber-900, .text-amber-800, .text-amber-700 { color: #FCD34D !important; }
+        .text-amber-950, .text-amber-900, .text-amber-800, .text-amber-700 { color: #FCD34D !important; }
         .ring-amber-200 { --tw-ring-color: rgba(245, 158, 11, .35) !important; }
         .bg-red-50, .bg-red-100 { background-color: rgba(239, 68, 68, .14) !important; }
         .text-red-700, .text-red-600 { color: #FCA5A5 !important; }

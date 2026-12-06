@@ -310,6 +310,24 @@ final class Billing
         Entitlements::flush();
     }
 
+    /**
+     * An add-on paid outside a paid period (the free plan has no end, a trial is not paid) was billed one month
+     * (invoiceForAddon): it ends a month from now, or a month after its date when it is paid again before it ends.
+     * In a paid period it has no date of its own and follows the subscription.
+     */
+    private function datePaidMonth(Tenant $tenant, string $key, bool $boughtOnce): void
+    {
+        $sub = $tenant->subscription()->first();
+        $addon = $sub?->addons()->where('key', $key)->first();
+        if (! $addon || $boughtOnce) {
+            return;
+        }
+        $paidPeriod = $sub->status === 'active' && $sub->current_period_end?->isFuture();
+        $from = $addon->expires_at?->isFuture() ? $addon->expires_at : now();
+        $addon->update(['expires_at' => $paidPeriod ? null : $from->copy()->addMonthNoOverflow()]);
+        Entitlements::flush($tenant->getTenantKey());
+    }
+
     /** The restaurant says it transferred the money: recorded as a pending payment for EgWeb to confirm. */
     public function claimManualPayment(Invoice $invoice, string $method, string $reference, ?string $sender): Payment
     {
@@ -404,6 +422,7 @@ final class Billing
             $current = (int) $tenant->subscription()->first()?->addons()->where('key', $invoice->meta['addon'])->value('quantity');
             $price = AddonPrice::query()->where('key', $invoice->meta['addon'])->first();
             $this->setAddon($tenant, $invoice->meta['addon'], $price?->isFeaturePack() ? 1 : $current + (int) ($invoice->meta['quantity'] ?? 1));
+            $this->datePaidMonth($tenant, $invoice->meta['addon'], (bool) $price?->isCreditPack());
 
             return;
         }
@@ -428,6 +447,8 @@ final class Billing
         } elseif ($kept !== null) {
             $this->syncPacks($tenant, $kept);
         }
+        // what was bought by the month before this period now follows the subscription, like every add-on of a paid period
+        $tenant->subscription()->first()?->addons()->whereNotNull('expires_at')->update(['expires_at' => null]);
         LaunchOffer::grant($tenant->subscription()->first(), $start);
         $this->claimLaunchOfferBranch($tenant);
         if ($tenant->isSuspended()) {

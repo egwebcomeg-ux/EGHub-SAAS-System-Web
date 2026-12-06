@@ -267,6 +267,34 @@ class CardServicesTest extends TenantTestCase
         });
     }
 
+    public function test_cashback_the_guest_already_spent_is_never_taken_from_money_paid_in_later(): void
+    {
+        [$tenant, $item, $cashier] = $this->shop();
+        $this->actingAs($this->owner($tenant))->post($this->dashUrl('/loyalty/cards/cashback'), ['percent' => 10, 'min_order' => 0, 'expire_days' => 30])->assertSessionHasNoErrors();
+
+        $this->paidOrder($tenant, $item, $cashier);                       // +6 cashback
+        $this->as($tenant, function () use ($item, $cashier) {
+            $customer = Customer::query()->where('phone', self::PHONE)->firstOrFail();
+            $shift = app(ShiftService::class)->current($cashier);
+            app(WalletService::class)->topUp($customer, 54, 'cash', $cashier, $shift);
+            // a 60 order from the balance spends the 6 of cashback with the 54 paid in
+            $order = app(OrderService::class)->place(['items' => [['item_id' => $item->id, 'qty' => 1]], 'source' => 'pos', 'type' => 'takeaway',
+                'customer_phone' => self::PHONE, 'customer_name' => 'Mona'], Branch::query()->firstOrFail(), null, $cashier);
+            app(OrderService::class)->pay($order, WalletService::METHOD, $cashier, $shift);
+            $this->assertNotNull(WalletTransaction::query()->where('kind', 'cashback')->orderBy('id')->value('settled_at'));
+            WalletTransaction::query()->where('kind', 'cashback')->whereNull('settled_at')->delete(); // what the second order earned is not the subject
+            $customer->refresh()->forceFill(['credit_balance' => 0])->save();
+            app(WalletService::class)->topUp($customer, 100, 'cash', $cashier, $shift);
+        });
+
+        $this->travel(35)->days();
+        $this->as($tenant, function () {
+            $this->assertSame(0, app(WalletService::class)->expireCashback());
+            $this->assertSame(100.0, round((float) Customer::query()->where('phone', self::PHONE)->value('credit_balance'), 2));
+            $this->assertSame(0, WalletTransaction::query()->where('kind', 'cashback_exp')->count());
+        });
+    }
+
     public function test_packages_and_tiers_stay_inside_their_restaurant(): void
     {
         [$a, $item, $cashierA] = $this->shop('cafe-a');

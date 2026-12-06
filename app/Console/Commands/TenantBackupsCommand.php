@@ -57,7 +57,7 @@ class TenantBackupsCommand extends Command
                 if (tenancy()->initialized) {
                     tenancy()->end();
                 }
-                Entitlements::flush();
+                Entitlements::forgetMemo();
                 Settings::flush();
             }
         }

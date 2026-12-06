@@ -57,16 +57,16 @@ class AccountController extends Controller
         return redirect()->to(GuestAccount::url($customer))->withHeaders(self::HEADERS);
     }
 
-    /** Mobile + the number of a previous delivered order. Every failure gets the same answer. */
+    /** Mobile + the number and the total of a previous delivered order. Every failure gets the same answer. */
     public function verifyByOrder(Request $request, SignInGuard $guard, OrderNumberSignIn $method): RedirectResponse
     {
-        $data = $request->validate(['phone' => 'required|string|max:20', 'number' => 'required|string|max:12']);
-        [$outcome, $customer] = $guard->attempt($method, $data['phone'], ['number' => $data['number']], (string) $request->ip());
+        $data = $request->validate(['phone' => 'required|string|max:20', 'number' => 'required|string|max:12', 'total' => 'required|string|max:12']);
+        [$outcome, $customer] = $guard->attempt($method, $data['phone'], ['number' => $data['number'], 'total' => $data['total']], (string) $request->ip());
         if ($outcome !== 'ok' || ! $customer) {
             return redirect()->route('menu.account.sign-in')->withHeaders(self::HEADERS)->withInput($request->only('phone'))
                 ->withErrors(['phone' => $outcome === 'blocked'
-                    ? __('Too many tries. Please try again in an hour.')
-                    : __('We could not open an account with this mobile and order number. Check both, or ask the restaurant for your account link.')], 'verify');
+                    ? __('Too many tries. Please try again later, or ask the restaurant for your account link.')
+                    : __('We could not open an account with this mobile, order number and total. Check them, or ask the restaurant for your account link.')], 'verify');
         }
         GuestAccount::adoptGoogleGuest(GuestAccount::fromRequest($request), $customer);
 

@@ -67,17 +67,28 @@ final class WalletService
             throw new OrderException(__('Add the guest\'s mobile number to pay from the wallet.'));
         }
 
-        return DB::transaction(fn () => $this->move($customer, -round((float) $order->total, 2), 'payment', [
-            'order_id' => $order->id, 'user_id' => $by?->id, 'shift_id' => $shift?->id, 'note' => '#'.$order->number,
-        ]));
+        return DB::transaction(function () use ($order, $customer, $by, $shift) {
+            $tx = $this->move($customer, -round((float) $order->total, 2), 'payment', [
+                'order_id' => $order->id, 'user_id' => $by?->id, 'shift_id' => $shift?->id, 'note' => '#'.$order->number,
+            ]);
+            $this->spendCashback($customer, round((float) $order->total, 2));
+
+            return $tx;
+        });
     }
 
-    /** A cancelled order paid from the wallet: what it took goes back, once (safe to call twice). */
-    public function refundOrder(Order $order, ?User $by = null): ?WalletTransaction
+    /**
+     * A cancelled or refunded order paid from the wallet: what it took goes back, once (safe to call twice). $upTo caps
+     * it at what the order still owes the guest, when part of it already went back another way (cash for a returned line).
+     */
+    public function refundOrder(Order $order, ?User $by = null, ?float $upTo = null): ?WalletTransaction
     {
-        return DB::transaction(function () use ($order, $by) {
+        return DB::transaction(function () use ($order, $by, $upTo) {
             $rows = WalletTransaction::query()->where('order_id', $order->id)->whereIn('kind', ['payment', 'refund'])->lockForUpdate()->get();
             $owed = round(-$rows->sum('delta'), 2); // payments are negative, refunds positive
+            if ($upTo !== null) {
+                $owed = round(min($owed, $upTo), 2);
+            }
             $payment = $rows->firstWhere('kind', 'payment');
             if ($owed <= 0 || ! $payment) {
                 return null;
@@ -130,8 +141,8 @@ final class WalletService
     }
 
     /**
-     * Daily: cashback lines past their date that were not settled are taken back — as much as is still on the
-     * balance (what the guest already spent is simply spent). Returns how many lines were closed.
+     * Daily: cashback lines past their date that were not settled are taken back — what the guest did not spend of
+     * them (spendCashback), and never more than is on the balance. Returns how many lines were closed.
      */
     public function expireCashback(): int
     {
@@ -145,7 +156,7 @@ final class WalletService
                             return;
                         }
                         $customer = Customer::query()->lockForUpdate()->find($line->customer_id);
-                        $take = $customer ? round(min((float) $line->delta, (float) $customer->credit_balance), 2) : 0.0;
+                        $take = $customer ? round(min((float) $line->delta - (float) $line->used, (float) $customer->credit_balance), 2) : 0.0;
                         if ($take > 0) {
                             $this->move($customer, -$take, 'cashback_exp', ['order_id' => $line->order_id, 'note' => $line->note]);
                         }
@@ -156,6 +167,28 @@ final class WalletService
             });
 
         return $n;
+    }
+
+    /**
+     * An order paid from the balance spends the guest's cashback first, the line that expires soonest first: a line
+     * spent in full is settled, so its expiry never takes money the guest paid in afterwards.
+     */
+    private function spendCashback(Customer $customer, float $amount): void
+    {
+        $lines = WalletTransaction::query()->where('customer_id', $customer->id)->where('kind', 'cashback')
+            ->whereNull('settled_at')->whereNotNull('expires_at')->orderBy('expires_at')->orderBy('id')->lockForUpdate()->get();
+        foreach ($lines as $line) {
+            if ($amount <= 0.004) {
+                break;
+            }
+            $spent = round(min($amount, (float) $line->delta - (float) $line->used), 2);
+            if ($spent <= 0) {
+                continue;
+            }
+            $used = round((float) $line->used + $spent, 2);
+            $line->forceFill(['used' => $used, 'settled_at' => $used >= (float) $line->delta - 0.004 ? now() : null])->save();
+            $amount = round($amount - $spent, 2);
+        }
     }
 
     /** A cancelled order takes its cashback back — as much of it as is still on the balance (never below zero). */

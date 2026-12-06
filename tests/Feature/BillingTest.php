@@ -162,6 +162,38 @@ class BillingTest extends TenantTestCase
         $this->assertTrue(Entitlements::for($a->fresh())->allows('qr_ordering'));
     }
 
+    public function test_an_add_on_paid_on_the_free_plan_or_in_the_trial_runs_one_month_and_then_ends(): void
+    {
+        $billing = app(Billing::class);
+        $pack = AddonPrice::query()->where('key', 'pos_pack')->firstOrFail();
+
+        // on the free plan: one month, then it is gone
+        $free = $this->restaurant('cafe-a', 'free');
+        $free->subscription()->first()->update(['current_period_end' => null]); // the free plan has no end
+        $invoice = $billing->invoiceForAddon($free, $pack);
+        $billing->markPaid($invoice, 'manual', null, $invoice->total, 'a1');
+        $this->assertTrue(Entitlements::for($free)->allows('pos'));
+        $this->assertTrue($free->subscription()->first()->addons()->value('expires_at')->isSameDay(now()->addMonthNoOverflow()));
+        $this->actingAs($this->owner($free))->get($this->dashUrl('/billing'))->assertOk()->assertSee('data-addon-ends', false);
+
+        // in the trial: the trial ends, the add-on stays until its own date
+        $trial = $this->restaurant('cafe-b', 'pro', trial: true);
+        $invoice = $billing->invoiceForAddon($trial, $pack);
+        $billing->markPaid($invoice, 'manual', null, $invoice->total, 'b1');
+
+        $this->travel(15)->days();
+        app(Lifecycle::class)->run();
+        $this->assertSame('free', $trial->subscription()->first()->plan->code);
+        $this->assertTrue(Entitlements::for($trial)->allows('pos'));
+
+        $this->travel(20)->days();
+        app(Lifecycle::class)->run();
+        foreach ([$free, $trial] as $tenant) {
+            $this->assertFalse(Entitlements::for($tenant)->allows('pos'));
+            $this->assertSame(0, $tenant->subscription()->first()->addons()->count());
+        }
+    }
+
     public function test_lifecycle_paid_period_end_grace_then_free(): void
     {
         $a = $this->restaurant('cafe-a', 'basic');

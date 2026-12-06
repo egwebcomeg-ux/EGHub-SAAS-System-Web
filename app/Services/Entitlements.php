@@ -70,6 +70,15 @@ final class Entitlements
         }
     }
 
+    /**
+     * Forget what this process remembers, and nothing in the cache store: for a loop over restaurants (the scheduler,
+     * a webhook), where nobody's rights changed. flush() here would make every restaurant compute its rights again.
+     */
+    public static function forgetMemo(): void
+    {
+        self::$memo = [];
+    }
+
     private static function cacheKey(string $tenantId): string
     {
         return 'entitlements:'.(int) Cache::get(self::VERSION_KEY, 1).':'.$tenantId;
@@ -104,6 +113,9 @@ final class Entitlements
         // a limit add-on adds `credits` units per pack bought (1 branch, 5 staff accounts, 50 items, 10 tables)
         $units = AddonPrice::query()->where('type', 'limit')->pluck('credits', 'key');
         foreach ($sub?->addons ?? [] as $addon) {
+            if ($addon->hasExpired()) {
+                continue; // paid for one month outside a paid period, and the month is over (Lifecycle removes it)
+            }
             if (array_key_exists($addon->key, $e['limits']) && $e['limits'][$addon->key] !== null) {
                 $e['limits'][$addon->key] += $addon->quantity * max(1, (int) ($units[$addon->key] ?? 1));
             }

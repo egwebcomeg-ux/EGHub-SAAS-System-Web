@@ -322,7 +322,7 @@ final class OrderConfirmation
         } finally {
             tenancy()->end();
             Settings::flush();
-            Entitlements::flush();
+            Entitlements::forgetMemo();
         }
     }
 

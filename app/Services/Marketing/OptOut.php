@@ -79,7 +79,7 @@ final class OptOut
         } finally {
             tenancy()->end();
             Settings::flush();
-            Entitlements::flush();
+            Entitlements::forgetMemo();
         }
     }
 }

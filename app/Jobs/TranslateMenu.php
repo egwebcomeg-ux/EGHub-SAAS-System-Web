@@ -76,7 +76,7 @@ class TranslateMenu implements ShouldQueue
     public function handle(MenuTranslator $translator): void
     {
         Settings::flush();
-        Entitlements::flush();
+        Entitlements::forgetMemo();
         $locales = MenuLocales::enabled();
         $sources = $this->sources();
         $existing = MenuTranslation::query()->whereIn('locale', $locales)->get()

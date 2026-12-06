@@ -253,7 +253,7 @@ class GuestGoogleSignInTest extends TenantTestCase
 
         // proving the mobile with a previous order moves the Google sign-in onto that guest
         $this->withCookie('card_cafe-a', $google->card_token)
-            ->post($this->subUrl('cafe-a', 'me/verify/order'), ['phone' => '01012345678', 'number' => (string) $order->number])
+            ->post($this->subUrl('cafe-a', 'me/verify/order'), ['phone' => '01012345678', 'number' => (string) $order->number, 'total' => '50'])
             ->assertRedirect($this->subUrl('cafe-a', 'me/'.$sara->card_token));
         $this->assertSame(['g-sub-1', 'mona@gmail.test'], $this->as($a, fn () => [$sara->fresh()->google_sub, $sara->fresh()->email]));
         $this->assertCount(1, $this->guests($a));

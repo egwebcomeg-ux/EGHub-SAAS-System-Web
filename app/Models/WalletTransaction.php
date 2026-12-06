@@ -24,7 +24,7 @@ class WalletTransaction extends TenantModel
 
     protected function casts(): array
     {
-        return ['delta' => 'float', 'balance_after' => 'float', 'created_at' => 'datetime', 'expires_at' => 'datetime', 'settled_at' => 'datetime'];
+        return ['delta' => 'float', 'balance_after' => 'float', 'used' => 'float', 'created_at' => 'datetime', 'expires_at' => 'datetime', 'settled_at' => 'datetime'];
     }
 
     public function customer(): BelongsTo

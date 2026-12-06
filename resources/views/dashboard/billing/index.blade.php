@@ -144,6 +144,9 @@
                     @if ($qty > 0)<span class="badge bg-emerald-100 text-emerald-800">{{ $addon->isFeaturePack() ? __('Active') : '× ' . $qty }}</span>@endif
                 </div>
                 <p class="mt-1 flex-1 text-sm text-navy-500">{{ $addon->displayDescription() }}</p>
+                @if ($qty > 0 && isset($addonEnds[$addon->key]))
+                    <p class="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-bold text-amber-900" data-addon-ends>{{ __('Paid until :date. Pay again before then to keep it.', ['date' => local_time($addonEnds[$addon->key], 'Y/m/d')]) }}</p>
+                @endif
                 @if ($addon->key === 'branches' && $launchOffer)
                     <p class="mt-2 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-bold text-emerald-800" data-launch-offer-branch>{{ __('Your first extra branch is free until :date (launch offer).', ['date' => local_time($launchOffer, 'Y/m/d')]) }}</p>
                 @endif

@@ -14,7 +14,14 @@ class SubscriptionAddon extends Model
     {
         return [
             'unit_price' => 'float',
+            'expires_at' => 'datetime',
         ];
+    }
+
+    /** Paid for a month outside a paid period (free plan, trial) and that month is over. */
+    public function hasExpired(): bool
+    {
+        return $this->expires_at !== null && $this->expires_at->isPast();
     }
 
     public function subscription(): BelongsTo

@@ -49,10 +49,10 @@ class GuestAccountTest extends TenantTestCase
         });
     }
 
-    private function verify(string $slug, string $phone, string $number, string $ip = '10.0.0.1'): TestResponse
+    private function verify(string $slug, string $phone, string $number, string $ip = '10.0.0.1', string $total = '130'): TestResponse
     {
         return $this->withServerVariables(['REMOTE_ADDR' => $ip])
-            ->post($this->subUrl($slug, 'me/verify/order'), ['phone' => $phone, 'number' => $number]);
+            ->post($this->subUrl($slug, 'me/verify/order'), ['phone' => $phone, 'number' => $number, 'total' => $total]);
     }
 
     public function test_the_account_page_shows_only_this_guests_orders_and_is_private(): void
@@ -172,36 +172,52 @@ class GuestAccountTest extends TenantTestCase
         $this->placedOrder($a, $mona, ['number' => 53, 'created_at' => now()->subDays(91)]);
         $this->placedOrder($b, $this->guest($b), ['number' => 60]);                   // the same mobile at another restaurant
 
-        $generic = __('We could not open an account with this mobile and order number. Check both, or ask the restaurant for your account link.');
+        $generic = __('We could not open an account with this mobile, order number and total. Check them, or ask the restaurant for your account link.');
         foreach ([
             ['01077777777', (string) $served->number],   // unknown mobile, real order number
             [self::PHONE, '51'],                          // someone else's order
             [self::PHONE, '52'], [self::PHONE, '53'],
             [self::PHONE, '60'],                          // another restaurant's order
         ] as $i => [$phone, $number]) {
+            $this->travel(25)->hours(); // each on its own day: three wrong tries in a day lock the mobile
             $this->verify('cafe-a', $phone, $number, "10.0.1.$i")->assertRedirect($this->subUrl('cafe-a', 'me'))
                 ->assertSessionHasErrors(['phone' => $generic], errorBag: 'verify')->assertCookieMissing('card_cafe-a');
         }
 
         // a guest with money on the wallet opens only from their own link
         $this->as($a, fn () => $mona->forceFill(['credit_balance' => 40])->save());
+        $this->travel(25)->hours();
         $this->verify('cafe-a', self::PHONE, '50', '10.0.2.1')->assertSessionHasErrors(['phone' => $generic], errorBag: 'verify');
     }
 
-    public function test_a_mobile_is_locked_for_an_hour_after_five_wrong_numbers_and_an_ip_after_twenty_tries(): void
+    public function test_the_order_number_alone_opens_nothing_without_the_orders_total(): void
+    {
+        $a = $this->restaurant('cafe-a');
+        $mona = $this->guest($a);
+        $this->placedOrder($a, $mona, ['number' => 3, 'total' => 245.5]);
+
+        $this->verify('cafe-a', self::PHONE, '3', '10.0.5.1', '130')->assertCookieMissing('card_cafe-a');
+        $this->verify('cafe-a', self::PHONE, '3', '10.0.5.2', '')->assertSessionHasErrors('total');
+        // the piasters may be left out, and Arabic digits are read
+        $this->verify('cafe-a', self::PHONE, '3', '10.0.5.3', '٢٤٥')->assertCookie('card_cafe-a', $mona->card_token);
+    }
+
+    public function test_a_mobile_is_locked_for_a_day_after_three_wrong_tries_and_an_ip_after_twenty_tries(): void
     {
         $a = $this->restaurant('cafe-a');
         $mona = $this->guest($a);
         $order = $this->placedOrder($a, $mona, ['number' => 900]);
 
-        for ($i = 0; $i < 5; $i++) {
+        for ($i = 0; $i < 3; $i++) {
             $this->verify('cafe-a', self::PHONE, (string) (100 + $i), "10.0.3.$i");
         }
         // the right number no longer opens it while locked, and an unknown mobile gets locked the same way
         $this->verify('cafe-a', self::PHONE, (string) $order->number, '10.0.3.9')
-            ->assertSessionHasErrors(['phone' => __('Too many tries. Please try again in an hour.')], errorBag: 'verify')->assertCookieMissing('card_cafe-a');
+            ->assertSessionHasErrors(['phone' => __('Too many tries. Please try again later, or ask the restaurant for your account link.')], errorBag: 'verify')->assertCookieMissing('card_cafe-a');
 
         $this->travel(61)->minutes();
+        $this->verify('cafe-a', self::PHONE, (string) $order->number, '10.0.3.8')->assertCookieMissing('card_cafe-a');
+        $this->travel(1)->days();
         $this->verify('cafe-a', self::PHONE, (string) $order->number, '10.0.3.10')->assertCookie('card_cafe-a', $mona->card_token);
 
         // one IP: 20 tries an hour, whatever the mobiles (spaced out, under the route's 10 a minute)
@@ -210,10 +226,10 @@ class GuestAccountTest extends TenantTestCase
             $this->verify('cafe-a', '0101111'.str_pad((string) $i, 4, '0', STR_PAD_LEFT), '1', '10.0.4.1');
         }
         $this->verify('cafe-a', self::PHONE, (string) $order->number, '10.0.4.1')
-            ->assertSessionHasErrors(['phone' => __('Too many tries. Please try again in an hour.')], errorBag: 'verify');
+            ->assertSessionHasErrors(['phone' => __('Too many tries. Please try again later, or ask the restaurant for your account link.')], errorBag: 'verify');
 
         $counts = $this->as($a, fn () => AuditLog::query()->where('action', SignInGuard::AUDIT_ACTION)->get()->pluck('meta'));
-        $this->assertSame(25, $counts->sum(fn ($meta) => $meta['order_number']['failed'] ?? 0));
+        $this->assertSame(23, $counts->sum(fn ($meta) => $meta['order_number']['failed'] ?? 0));
     }
 
     public function test_the_pasted_link_opens_the_account_of_this_restaurant_only(): void

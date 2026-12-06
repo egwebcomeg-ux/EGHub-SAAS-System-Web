@@ -160,7 +160,7 @@
     @if ($showVerify)
         <form method="post" action="{{ route('menu.account.verify.order') }}" class="rounded-2xl m-surface-2 p-4" data-account-verify>
             @csrf
-            <h3 class="flex items-center gap-2 font-extrabold">📱 {{ __('My mobile + a previous order number') }}</h3>
+            <h3 class="flex items-center gap-2 font-extrabold">📱 {{ __('My mobile + the number and total of a previous order') }}</h3>
             <p class="mt-1 text-sm m-muted">{{ __('Any order of yours that was delivered or picked up in the last 90 days.') }}</p>
             <ul class="mt-2 grid gap-1 text-xs m-muted" data-order-number-help>
                 <li>💬 {{ __('In the WhatsApp message the place sent you about the order') }}</li>
@@ -170,7 +170,10 @@
             <label class="mt-3 mb-1 block text-sm font-bold" for="acc-phone-{{ $suffix }}">{{ __('Mobile number') }}</label>
             <input id="acc-phone-{{ $suffix }}" class="field" name="phone" value="{{ old('phone') }}" required maxlength="20" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="01xxxxxxxxx">
             <label class="mt-3 mb-1 block text-sm font-bold" for="acc-number-{{ $suffix }}">{{ __('Order number') }}</label>
-            <input id="acc-number-{{ $suffix }}" class="field" name="number" required maxlength="12" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="#1234">
+            <input id="acc-number-{{ $suffix }}" class="field" name="number" required maxlength="12" inputmode="numeric" autocomplete="off" dir="ltr" placeholder="#12">
+            <label class="mt-3 mb-1 block text-sm font-bold" for="acc-total-{{ $suffix }}">{{ __('What that order cost') }}</label>
+            <input id="acc-total-{{ $suffix }}" class="field" name="total" required maxlength="12" inputmode="decimal" autocomplete="off" dir="ltr" placeholder="245">
+            <p class="mt-1 text-xs m-muted">{{ __('The total you paid, as written on the receipt or the order page.') }}</p>
             @if ($verifyErrors->any())<p class="mt-2 text-sm font-semibold text-red-600" role="alert" data-verify-error>{{ $verifyErrors->first() }}</p>@endif
             <button class="btn-primary mt-3 w-full min-h-12">{{ __('Open my account') }}</button>
         </form>

@@ -94,7 +94,7 @@ final class RefundService
         if ($order->corporate_amount > 0.004 && app(CorporateVouchers::class)->refundOrder($order, $by) > 0) {
             $methods['corporate'] = round($order->corporate_amount, 2);
         }
-        if ($order->payment_method === WalletService::METHOD && ($tx = app(WalletService::class)->refundOrder($order, $by))) {
+        if ($order->payment_method === WalletService::METHOD && ($tx = app(WalletService::class)->refundOrder($order, $by, round($left - array_sum($methods), 2)))) {
             $methods['credit'] = round((float) $tx->delta, 2);
         }
         $rest = round($left - array_sum($methods), 2);

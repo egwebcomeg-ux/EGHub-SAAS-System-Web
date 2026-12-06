@@ -100,7 +100,7 @@ final class PhoneCodeSignIn
         }
         // always there: the email ways and the mobile + a previous order number, further down the sheet
         $out[] = ['channel' => 'email_sign_in', 'label' => __('Sign in with my email instead')];
-        $out[] = ['channel' => 'order', 'label' => __('My mobile + a previous order number')];
+        $out[] = ['channel' => 'order', 'label' => __('My mobile + the number and total of a previous order')];
 
         return $out;
     }

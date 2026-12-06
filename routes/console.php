@@ -51,7 +51,7 @@ $forEachTenant = function (string $command, iterable $tenants, Closure $fn): int
                 tenancy()->end();
             }
             Settings::flush();
-            Entitlements::flush();
+            Entitlements::forgetMemo();
         }
     }
 

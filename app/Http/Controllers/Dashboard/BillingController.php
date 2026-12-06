@@ -49,6 +49,8 @@ class BillingController extends Controller
 
         return view('dashboard.billing.index', [
             'subscription' => $subscription,
+            // add-ons paid by the month outside a paid period: key => the day each one ends
+            'addonEnds' => $subscription?->addons()->whereNotNull('expires_at')->pluck('expires_at', 'key')->all() ?? [],
             'plans' => $plans,
             'matrix' => $plans->mapWithKeys(fn (Plan $p) => [$p->id => $p->entitlements()]),
             'invoices' => Invoice::query()->where('tenant_id', tenant()->getTenantKey())->latest('id')->limit(20)->get(),

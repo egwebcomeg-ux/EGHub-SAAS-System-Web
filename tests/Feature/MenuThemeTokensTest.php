@@ -39,6 +39,24 @@ class MenuThemeTokensTest extends TenantTestCase
             ->assertSee('color-scheme: dark', false);
     }
 
+    public function test_every_tinted_notice_text_on_the_menu_has_its_dark_template_colour(): void
+    {
+        $theme = file_get_contents(resource_path('views/menu/partials/theme.blade.php'));
+        $sources = [resource_path('views/menu/show.blade.php'), resource_path('js/menu.js'), ...glob(resource_path('views/menu/items/*.blade.php')), ...glob(resource_path('views/menu/partials/*.blade.php'))];
+        $unreadable = [];
+        foreach ($sources as $path) {
+            // the dark shades of a tint are written for a light box: on a dark template each needs its light counterpart
+            preg_match_all('/\btext-(?:emerald|amber|red)-(?:[6-9]00|950)\b/', (string) file_get_contents($path), $found);
+            foreach (array_unique($found[0]) as $class) {
+                if (! str_contains($theme, ".$class")) {
+                    $unreadable[] = basename($path).": $class";
+                }
+            }
+        }
+
+        $this->assertSame([], $unreadable);
+    }
+
     public function test_the_restaurants_own_main_color_is_the_accent(): void
     {
         $a = $this->restaurant('cafe-a');

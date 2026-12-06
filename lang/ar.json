@@ -8066,5 +8066,13 @@
     "The site's WhatsApp links open :number for now.": "لينكات واتساب في الموقع بتفتح :number دلوقتي.",
     "Set a backup WhatsApp number in the settings.": "سجّل رقم واتساب احتياطي من الإعدادات.",
     "Backup WhatsApp": "واتساب احتياطي",
-    "A phone someone answers from. When Meta stops the EgHub number from sending, the site's WhatsApp links open this number until sending works again.": "موبايل حد بيرد منه. لما Meta توقف رقم EgHub عن الإرسال، لينكات واتساب في الموقع بتفتح الرقم ده لحد ما الإرسال يرجع."
+    "A phone someone answers from. When Meta stops the EgHub number from sending, the site's WhatsApp links open this number until sending works again.": "موبايل حد بيرد منه. لما Meta توقف رقم EgHub عن الإرسال، لينكات واتساب في الموقع بتفتح الرقم ده لحد ما الإرسال يرجع.",
+    "Too many tries. Please try again later, or ask the restaurant for your account link.": "محاولات كتير. جرّب تاني بعدين، أو اطلب لينك حسابك من المطعم.",
+    "We could not open an account with this mobile, order number and total. Check them, or ask the restaurant for your account link.": "مقدرناش نفتح حساب بالموبايل ورقم الطلب والإجمالي دول. راجعهم، أو اطلب لينك حسابك من المطعم.",
+    "My mobile + the number and total of a previous order": "رقم موبايلي + رقم طلب سابق وإجماليه",
+    "What that order cost": "إجمالي الطلب ده",
+    "The total you paid, as written on the receipt or the order page.": "المبلغ اللي دفعته، زي ما هو مكتوب في الإيصال أو صفحة الطلب.",
+    "Paid until :date. Pay again before then to keep it.": "مدفوعة لحد :date. ادفع تاني قبل التاريخ ده عشان تفضل شغالة.",
+    "Delete your account": "مسح حسابك",
+    "How to have your EgHub account and its data deleted, including in the EgHub Android apps.": "إزاي تطلب مسح حساب EgHub وبياناته، ومنها تطبيقات EgHub للأندرويد."
 }

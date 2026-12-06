@@ -52,7 +52,7 @@ final class DailyDigest
             } finally {
                 tenancy()->end();
                 Settings::flush();
-                Entitlements::flush();
+                Entitlements::forgetMemo();
             }
         }
 

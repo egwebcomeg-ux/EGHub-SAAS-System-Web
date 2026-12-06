@@ -5,6 +5,7 @@ namespace App\Billing;
 use App\Models\AddonPrice;
 use App\Models\Plan;
 use App\Models\Subscription;
+use App\Models\SubscriptionAddon;
 use App\Models\SubscriptionChange;
 use App\Notifications\LaunchOfferEnding;
 use App\Notifications\MovedToFreePlan;
@@ -72,6 +73,9 @@ final class Lifecycle
                 $out['offer_reminded']++;
             });
 
+        // add-ons paid by the month outside a paid period (free plan, trial): gone when their month is over
+        SubscriptionAddon::query()->whereNotNull('expires_at')->where('expires_at', '<', now())->delete();
+
         Entitlements::flush();
 
         return $out;
@@ -90,7 +94,8 @@ final class Lifecycle
             'current_period_start' => now(), 'current_period_end' => null, 'grace_ends_at' => null,
             'reminded_at' => null, 'period_value' => 0,
         ]));
-        $sub->addons()->delete();
+        // an add-on paid by the month keeps running until its own date
+        $sub->addons()->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '<=', now()))->delete();
         if ($sub->tenant) {
             Notification::send($sub->tenant->owners(), new MovedToFreePlan($sub->tenant, $previous, $reason));
         }
