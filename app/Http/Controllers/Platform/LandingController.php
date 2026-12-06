@@ -85,12 +85,24 @@ class LandingController extends Controller
     /** Cancellation and refunds of subscriptions, with the support contacts from admin › settings. */
     public function refund(): View
     {
+        return view('landing.refund', $this->supportContacts());
+    }
+
+    /** How to have an EgHub account and its data deleted (the page Google Play links from the apps' data safety). */
+    public function deleteAccount(): View
+    {
+        return view('landing.delete-account', $this->supportContacts());
+    }
+
+    /** @return array{contactEmail: string, contactWhatsApp: string, contactWhatsAppUrl: ?string} */
+    private function supportContacts(): array
+    {
         $whatsapp = PlatformSending::contact('support_whatsapp', 'sales_whatsapp');
 
-        return view('landing.refund', [
+        return [
             'contactEmail' => trim((string) (PlatformSetting::get('support_email') ?: PlatformSetting::get('contact_email'))),
             'contactWhatsApp' => $whatsapp,
             'contactWhatsAppUrl' => $whatsapp !== '' ? 'https://wa.me/'.whatsapp_number($whatsapp) : null,
-        ]);
+        ];
     }
 }

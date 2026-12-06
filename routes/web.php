@@ -118,6 +118,8 @@ Route::domain($domain)->group(function () use ($slug) {
         Route::get('/terms', [LandingController::class, 'terms'])->middleware('page.cache:landing')->name('terms');
         Route::get('/privacy', [LandingController::class, 'privacy'])->middleware('page.cache:landing')->name('privacy');
         Route::get('/refund-policy', [LandingController::class, 'refund'])->middleware('page.cache:landing')->name('refund');
+        // how to have an account and its data deleted (linked from the Android apps' Google Play data safety)
+        Route::get('/delete-account', [LandingController::class, 'deleteAccount'])->middleware('page.cache:landing')->name('delete-account');
         Route::get('/register', [SignupController::class, 'show'])->name('register');
         Route::post('/register', [SignupController::class, 'store'])->middleware('throttle:signup');
         Route::get('/register/check', [SignupController::class, 'check'])->middleware('throttle:60,1')->name('register.check');

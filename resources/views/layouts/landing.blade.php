@@ -217,6 +217,7 @@
                         <li><a href="{{ route('terms') }}" class="hover:text-white">{{ __('Terms of service') }}</a></li>
                         <li><a href="{{ route('privacy') }}" class="hover:text-white">{{ __('Privacy policy') }}</a></li>
                         <li><a href="{{ route('refund') }}" class="hover:text-white">{{ __('Refund policy') }}</a></li>
+                        <li><a href="{{ route('delete-account') }}" class="hover:text-white">{{ __('Delete your account') }}</a></li>
                     </ul>
                 </div>
             </div>

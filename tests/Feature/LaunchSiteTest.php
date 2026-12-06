@@ -38,9 +38,20 @@ class LaunchSiteTest extends TenantTestCase
         $this->get($this->menuUrl('terms'))->assertOk()->assertSee(route('refund'), false);
 
         $sitemap = $this->get($this->menuUrl('sitemap.xml'))->assertOk()->getContent();
-        foreach (['terms', 'privacy', 'refund-policy'] as $path) {
+        foreach (['terms', 'privacy', 'refund-policy', 'delete-account'] as $path) {
             $this->assertStringContainsString("<loc>http://egmenu.test/$path</loc>", $sitemap);
         }
+    }
+
+    public function test_the_delete_account_page_tells_how_to_ask_and_is_linked_from_the_footer(): void
+    {
+        PlatformSetting::put('support_email', 'help@egmenu.test');
+
+        $this->get($this->menuUrl('delete-account'))->assertOk()
+            ->assertSee('مسح حسابك')->assertSee('خلال ٣٠ يوم')->assertSee('help@egmenu.test');
+        $this->get($this->menuUrl('delete-account?lang=en'))->assertOk()
+            ->assertSee('EgHub Driver')->assertSee('delete the account within 30 days');
+        $this->get($this->menuUrl('privacy'))->assertOk()->assertSee(route('delete-account'), false);
     }
 
     public function test_company_legal_details_show_only_once_filled(): void

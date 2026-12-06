@@ -32,7 +32,7 @@ class Tenant extends BaseTenant
         'root', 'administrator', 'system', 'internal', 'terms', 'privacy', 'about', 'contact', 'features', 'en', 'ar',
         'up', 'health', 'sitemap', 'robots', 'favicon', 'manifest', 'webhooks', 'lang', 'menu', 'card', 'qr', 'localhost',
         'restaurants', 'restaurant', 'cafes', 'directory', 'search', 'explore', 'cities', 'cuisines', 'feed', 'rss', 'llms',
-        'services', 'refund', 'refund-policy', 'refunds', 'tools', 'qr-code-generator', 'screen', 'screens', 'player',
+        'services', 'refund', 'refund-policy', 'delete-account', 'refunds', 'tools', 'qr-code-generator', 'screen', 'screens', 'player',
         'apps', 'download', 'downloads',
     ];
 
