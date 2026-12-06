@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Menu;
 
 use App\Http\Controllers\Controller;
+use App\Jobs\SyncGoogleWalletCard;
 use App\Models\Customer;
 use App\Services\Loyalty\CardState;
 use App\Services\Loyalty\WalletPasses;
@@ -64,8 +65,16 @@ class CardAppController extends Controller
 
     public function googleWallet(string $token, CardState $cards, WalletPasses $passes): RedirectResponse
     {
-        $state = $cards->for($this->customer($token)) ?? abort(404);
+        $customer = $this->customer($token);
+        $state = $cards->for($customer) ?? abort(404);
         $url = $passes->googleSaveUrl($state, route('menu.icon', ['size' => 512])) ?? abort(404);
+
+        // from now on the saved pass follows the card; saving again shows Google's copy, so bring it up to date too
+        $savedBefore = $customer->google_wallet_at !== null;
+        $customer->forceFill(['google_wallet_at' => now()])->saveQuietly();
+        if ($savedBefore) {
+            SyncGoogleWalletCard::forCustomer($customer);
+        }
 
         return redirect()->away($url)->withHeaders(self::PRIVATE_HEADERS);
     }

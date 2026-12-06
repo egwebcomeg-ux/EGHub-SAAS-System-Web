@@ -6,8 +6,12 @@ use App\Billing\Gateways\KashierGateway;
 use App\Billing\Gateways\PaymentGateway;
 use App\Billing\PricingRules;
 use App\Http\Middleware\ThrottlePerRoute;
+use App\Jobs\SyncGoogleWalletCard;
 use App\Models\AddonPrice;
+use App\Models\Customer;
 use App\Models\Domain;
+use App\Models\LoyaltyCard;
+use App\Models\LoyaltyReward;
 use App\Models\Plan;
 use App\Models\PlanFeature;
 use App\Models\Subscription;
@@ -119,6 +123,7 @@ class AppServiceProvider extends ServiceProvider
 
         $this->bootPageCache();
         $this->bootEntitlementsCache();
+        $this->bootGoogleWalletSync();
 
         // The admin plan pickers (new restaurant, a restaurant's plan change) never offer an archived plan; the
         // restaurant's own current plan stays listed so saving its page does not switch it by accident.
@@ -128,6 +133,29 @@ class AppServiceProvider extends ServiceProvider
             if ($plans instanceof Collection) {
                 $current = $view->getData()['tenant']->subscription?->plan_id ?? null;
                 $view->with('plans', $plans->reject(fn (Plan $p) => $p->isArchived() && $p->id !== $current)->values());
+            }
+        });
+    }
+
+    /**
+     * A guest's pass in Google Wallet follows their card (App\Jobs\SyncGoogleWalletCard): a stamp, points, a reward,
+     * a balance or a name change queues one update, only for guests who opened "Save to Google Wallet".
+     */
+    private function bootGoogleWalletSync(): void
+    {
+        LoyaltyCard::saved(function (LoyaltyCard $card): void {
+            if (SyncGoogleWalletCard::enabled()) {
+                SyncGoogleWalletCard::forCustomer($card->customer);
+            }
+        });
+        LoyaltyReward::saved(function (LoyaltyReward $reward): void {
+            if (SyncGoogleWalletCard::enabled()) {
+                SyncGoogleWalletCard::forCustomer($reward->card?->customer);
+            }
+        });
+        Customer::updated(function (Customer $customer): void {
+            if ($customer->wasChanged(['credit_balance', 'name'])) {
+                SyncGoogleWalletCard::forCustomer($customer);
             }
         });
     }

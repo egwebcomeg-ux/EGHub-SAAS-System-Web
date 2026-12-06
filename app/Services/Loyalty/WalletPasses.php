@@ -39,7 +39,7 @@ final class WalletPasses
 
     public function googleConfigured(): bool
     {
-        return $this->google()['issuer_id'] !== '' && $this->serviceAccount() !== null;
+        return $this->google()['issuer_id'] !== '' && $this->googleAccount() !== null;
     }
 
     /**
@@ -57,7 +57,7 @@ final class WalletPasses
     /** @param array<string,mixed> $state */
     public function googleJwt(array $state, string $logoUrl): ?string
     {
-        $account = $this->serviceAccount();
+        $account = $this->googleAccount();
         if (! $this->googleConfigured() || $account === null) {
             return null;
         }
@@ -191,6 +191,18 @@ final class WalletPasses
     }
 
     /**
+     * The guest's pass as Google keeps it (the same object the Save link carries), for GoogleWalletApi to replace
+     * when the card changes; null when Google Wallet is not configured.
+     *
+     * @param  array<string,mixed>  $state  CardState::for()
+     * @return array<string,mixed>|null
+     */
+    public function googleObjectFor(array $state): ?array
+    {
+        return $this->googleConfigured() ? $this->googleObject($state, $this->google()['issuer_id']) : null;
+    }
+
+    /**
      * @param  array<string,mixed>  $state
      * @return array<string,mixed>
      */
@@ -234,8 +246,8 @@ final class WalletPasses
         return ['issuer_id' => trim((string) ($c['issuer_id'] ?? '')), 'service_account' => self::path($c['service_account'] ?? null)];
     }
 
-    /** @return array{client_email:string, private_key:string}|null */
-    private function serviceAccount(): ?array
+    /** The service account the Save links and the REST updates (GoogleWalletApi) are signed with. @return array{client_email:string, private_key:string}|null */
+    public function googleAccount(): ?array
     {
         $file = $this->google()['service_account'];
         if (! is_file($file)) {

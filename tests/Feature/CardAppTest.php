@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Services\Customers\GuestAccount;
 use App\Services\Loyalty\LoyaltyService;
 use App\Services\Settings;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TenantTestCase;
 
@@ -149,16 +150,30 @@ class CardAppTest extends TenantTestCase
         $this->assertPrivate($response);
     }
 
-    public function test_google_wallet_button_shows_and_links_to_the_save_page_once_configured(): void
+    /** Runs $test with Google Wallet set up: an issuer and a service account with a real RSA key. */
+    private function withGoogleWallet(\Closure $test): void
     {
         $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'card-app-'.bin2hex(random_bytes(4));
         mkdir($dir);
-        file_put_contents("$dir/openssl.cnf", "[req]\ndistinguished_name = dn\n[dn]\n");
+        file_put_contents("$dir/openssl.cnf", '[req]
+distinguished_name = dn
+[dn]
+');
         $key = openssl_pkey_new(['config' => "$dir/openssl.cnf", 'private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         openssl_pkey_export($key, $pem, null, ['config' => "$dir/openssl.cnf"]);
         file_put_contents("$dir/sa.json", json_encode(['client_email' => 'w@p.iam.gserviceaccount.com', 'private_key' => $pem]));
         config(['services.wallet.google' => ['issuer_id' => '3388000000012345678', 'service_account' => "$dir/sa.json"]]);
         try {
+            $test();
+        } finally {
+            array_map('unlink', (array) glob("$dir/*"));
+            rmdir($dir);
+        }
+    }
+
+    public function test_google_wallet_button_shows_and_links_to_the_save_page_once_configured(): void
+    {
+        $this->withGoogleWallet(function () {
             $a = $this->restaurant('cafe-a');
             $token = $this->guest($a, '01066666666');
 
@@ -166,10 +181,54 @@ class CardAppTest extends TenantTestCase
                 ->assertSee('data-wallet-google', false)->assertSee(__('Save to Google Wallet'))->assertDontSee('data-wallet-apple', false);
             $redirect = (string) $this->get($this->subUrl('cafe-a', "card/$token/wallet/google"))->assertRedirect()->headers->get('Location');
             $this->assertStringStartsWith('https://pay.google.com/gp/v/save/', $redirect);
-        } finally {
-            array_map('unlink', (array) glob("$dir/*"));
-            rmdir($dir);
-        }
+        });
+    }
+
+    public function test_a_saved_google_wallet_pass_follows_the_card_and_unsaved_cards_send_nothing(): void
+    {
+        $this->withGoogleWallet(function () {
+            Http::fake([
+                'oauth2.googleapis.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+                'walletobjects.googleapis.com/*' => Http::response(['id' => 'x']),
+            ]);
+            $a = $this->restaurant('cafe-a');
+            $saved = $this->guest($a, '01066666666', 'Sara', 2);
+            $other = $this->guest($a, '01077777777', 'Omar', 2);
+            $this->get($this->subUrl('cafe-a', "card/$saved/wallet/google"))->assertRedirect();
+
+            $stamp = fn (string $token) => $this->as($a, function () use ($token) {
+                $card = LoyaltyCard::query()->where('customer_id', Customer::query()->where('card_token', $token)->value('id'))->firstOrFail();
+                $card->forceFill(['stamps' => $card->stamps + 1])->save();
+            });
+            $stamp($other);
+            Http::assertNotSent(fn ($request) => str_contains($request->url(), 'walletobjects'));
+
+            $stamp($saved);
+            Http::assertSent(fn ($request) => $request->method() === 'PUT'
+                && str_contains($request->url(), 'walletobjects.googleapis.com/walletobjects/v1/loyaltyObject/3388000000012345678.cafe-a-')
+                && $request['loyaltyPoints']['balance']['string'] === '3 / 10'
+                && $request->hasHeader('Authorization', 'Bearer tok'));
+        });
+    }
+
+    public function test_a_pass_google_does_not_have_a_day_after_save_was_opened_stops_being_updated(): void
+    {
+        $this->withGoogleWallet(function () {
+            Http::fake([
+                'oauth2.googleapis.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+                'walletobjects.googleapis.com/*' => Http::response(['error' => ['message' => 'not found']], 404),
+            ]);
+            $a = $this->restaurant('cafe-a');
+            $token = $this->guest($a, '01066666666', 'Sara', 2);
+            $this->get($this->subUrl('cafe-a', "card/$token/wallet/google"))->assertRedirect();
+            $this->travel(2)->days();
+
+            $this->as($a, function () use ($token) {
+                $customer = Customer::query()->where('card_token', $token)->firstOrFail();
+                LoyaltyCard::query()->where('customer_id', $customer->id)->firstOrFail()->forceFill(['stamps' => 5])->save();
+                $this->assertNull($customer->fresh()->google_wallet_at);
+            });
+        });
     }
 
     public function test_the_counter_tells_the_cashier_the_guest_can_add_the_card_to_their_phone(): void

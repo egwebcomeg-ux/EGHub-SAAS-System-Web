@@ -48,6 +48,7 @@ class Customer extends TenantModel
             'last_contacted_at' => 'datetime',
             'email_verified_at' => 'datetime',
             'phone_verified_at' => 'datetime',
+            'google_wallet_at' => 'datetime',
             'password' => 'hashed',
         ];
     }
