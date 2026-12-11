@@ -22,6 +22,7 @@ use App\Services\Settings;
 use App\Services\Wallet\WalletService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -188,9 +189,17 @@ class LoyaltyController extends Controller
 
     public function stamp(Request $request, LoyaltyCard $card, LoyaltyService $loyalty): RedirectResponse
     {
-        $data = $request->validate(['count' => 'required|integer|min:1|max:20', 'note' => 'nullable|string|max:100']);
+        $data = $request->validate(['count' => 'required|integer|min:1|max:20', 'note' => 'nullable|string|max:100', 'once' => 'nullable|string|max:40']);
         abort_unless($card->program?->is_active, 404);
-        $loyalty->stamp($card, (int) $data['count'], $request->user(), $request->user()->branch_id, $data['note'] ?? '');
+        // the same form sent again (back button, double tap, a resent page) adds nothing the second time
+        if (! empty($data['once']) && ! Cache::add('loyalty-stamp:'.tenant()->getTenantKey().':'.$data['once'], 1, now()->addDay())) {
+            return back()->withErrors(['stamp' => __('This was already added. Search for the guest again to add another.')]);
+        }
+        try {
+            $loyalty->stamp($card, (int) $data['count'], $request->user(), $request->user()->branch_id, $data['note'] ?? '');
+        } catch (\RuntimeException $e) {
+            return back()->withErrors(['stamp' => $e->getMessage()]);
+        }
 
         return back()->with('ok', __('Stamps added.'));
     }

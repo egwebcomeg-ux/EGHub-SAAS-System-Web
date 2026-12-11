@@ -129,6 +129,8 @@
                             </div>
                             <div class="muted" dir="ltr">{{ $customer->phone }}</div>
                             <div class="mt-1 text-sm">{{ __(':n visits', ['n' => $customer->visits_count]) }} · {{ money($customer->total_spent) }} {{ __('EGP') }}@if ($wallet !== null) · <b>{{ __('Balance') }}: {{ money($wallet) }}</b>@endif</div>
+                            @php($lastVisit = collect([$customer->last_visit_at, $card?->last_stamp_at])->filter()->max())
+                            <div class="muted mt-0.5 text-sm" data-last-visit>{{ __('Last visit') }}: {{ $lastVisit ? local_time($lastVisit, 'Y/m/d h:i A') : __('No visits yet') }}</div>
                         </div>
                         @if ($card)
                             <div class="text-end">
@@ -141,6 +143,7 @@
                     @if ($card)
                         <form method="post" action="{{ route('dash.loyalty.stamp', $card) }}" class="mt-4 flex flex-wrap items-center gap-2">
                             @csrf
+                            <input type="hidden" name="once" value="{{ \Illuminate\Support\Str::uuid() }}">
                             <input class="field w-20 text-center" name="count" type="number" min="1" max="20" value="1">
                             <input class="field flex-1" name="note" maxlength="100" placeholder="{{ __('Note (optional)') }}">
                             <button class="btn-primary">{{ $program->type === 'points' ? __('Add points') : __('Add stamp') }}</button>

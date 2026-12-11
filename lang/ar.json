@@ -8081,5 +8081,8 @@
     "Online orders are closed now": "الطلب أونلاين مقفول دلوقتي",
     "open at :time": "بيفتح :time",
     "The last online order is at :time. You can still browse the menu.": "آخر طلب أونلاين الساعة :time. تقدر تتفرج على المنيو عادي.",
-    "Online orders are closed now: the last order is at :last. They open again at :time.": "الطلب أونلاين مقفول دلوقتي: آخر طلب الساعة :last، وبيفتح تاني الساعة :time."
+    "Online orders are closed now: the last order is at :last. They open again at :time.": "الطلب أونلاين مقفول دلوقتي: آخر طلب الساعة :last، وبيفتح تاني الساعة :time.",
+    "A visit was already added for this guest today at :time.": "الزيارة اتسجلت للعميل ده النهارده الساعة :time، ومينفعش تتسجل مرتين في نفس اليوم.",
+    "This was already added. Search for the guest again to add another.": "دي اتضافت خلاص. لو عايز تضيف تاني دوّر على العميل من جديد.",
+    "No visits yet": "لسه مفيش زيارات"
 }

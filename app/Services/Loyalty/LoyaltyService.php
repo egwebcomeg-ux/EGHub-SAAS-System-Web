@@ -136,11 +136,28 @@ final class LoyaltyService
     }
 
     /** Staff adds stamps by hand (scanned the guest's card at the counter). */
+    /**
+     * Stamps or points given at the counter. A visits card takes one visit a day, like the orders: a second press the
+     * same day (a double tap, the browser's back button) is refused. The guest's last visit is now, and it counts as a
+     * visit once a day.
+     *
+     * @throws \RuntimeException when a visits card was already stamped today
+     */
     public function stamp(LoyaltyCard $card, int $count, User $by, ?int $branchId = null, string $note = ''): LoyaltyCard
     {
-        $program = $card->program;
+        return DB::transaction(function () use ($card, $count, $by, $branchId, $note) {
+            $card = LoyaltyCard::query()->lockForUpdate()->with(['program', 'customer'])->findOrFail($card->id);
+            $program = $card->program;
+            if ($program->type === 'visits' && $card->last_stamp_at && local_at($card->last_stamp_at)->isToday()) {
+                throw new \RuntimeException(__('A visit was already added for this guest today at :time.', ['time' => local_time($card->last_stamp_at, 'h:i A')]));
+            }
+            if ($customer = $card->customer) {
+                $visitedToday = $customer->last_visit_at && local_at($customer->last_visit_at)->isToday();
+                $customer->forceFill(['last_visit_at' => now(), 'visits_count' => $customer->visits_count + ($visitedToday ? 0 : 1)])->save();
+            }
 
-        return $this->add($card, max(1, min(20, $count)), $program->type === 'points' ? 'points' : 'stamp', null, $by, $branchId, $note);
+            return $this->add($card, max(1, min(20, $count)), $program->type === 'points' ? 'points' : 'stamp', null, $by, $branchId, $note);
+        });
     }
 
     public function redeem(LoyaltyReward $reward, User $by, ?int $orderId = null): LoyaltyReward

@@ -113,6 +113,33 @@ class LoyaltyTest extends TenantTestCase
         $this->assertSame('redeemed', $reward->fresh()->status);
     }
 
+    public function test_the_counter_adds_one_visit_a_day_and_records_the_last_visit(): void
+    {
+        $a = $this->restaurant('cafe-a');
+        $this->program($a);
+        $cashier = $this->staff($a, 'cashier', 'c@a.test');
+        $this->actingAs($cashier)->post($this->dashUrl('/loyalty/enroll'), ['phone' => '01044444444', 'name' => 'Mona'])->assertRedirect();
+        $card = $this->card($a, '01044444444');
+        $this->actingAs($cashier)->get($this->dashUrl('/loyalty?q=01044444444'))->assertOk()->assertSee(__('No visits yet'));
+
+        $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1, 'once' => 'form-1'])->assertSessionHasNoErrors();
+        // the same form again (back button, double tap) and a fresh press the same day add nothing
+        $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1, 'once' => 'form-1'])->assertSessionHasErrors('stamp');
+        $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1, 'once' => 'form-2'])->assertSessionHasErrors('stamp');
+
+        $card = $this->card($a, '01044444444');
+        $this->assertSame(1, $card->stamps);
+        $this->assertSame(1, $card->customer->visits_count);
+        $this->assertTrue($card->customer->last_visit_at->isToday());
+        $this->actingAs($cashier)->get($this->dashUrl('/loyalty?q=01044444444'))->assertOk()->assertSee('data-last-visit', false)
+            ->assertSee(local_time($card->customer->last_visit_at, 'Y/m/d'));
+
+        $this->travel(1)->days();
+        $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1, 'once' => 'form-3'])->assertSessionHasNoErrors();
+        $this->assertSame(2, $this->card($a, '01044444444')->stamps);
+        $this->assertSame(2, $this->card($a, '01044444444')->customer->visits_count);
+    }
+
     public function test_cancelling_a_counted_order_takes_the_stamp_back(): void
     {
         $a = $this->restaurant('cafe-a');
