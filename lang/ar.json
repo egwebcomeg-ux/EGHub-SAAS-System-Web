@@ -8074,5 +8074,12 @@
     "The total you paid, as written on the receipt or the order page.": "المبلغ اللي دفعته، زي ما هو مكتوب في الإيصال أو صفحة الطلب.",
     "Paid until :date. Pay again before then to keep it.": "مدفوعة لحد :date. ادفع تاني قبل التاريخ ده عشان تفضل شغالة.",
     "Delete your account": "مسح حسابك",
-    "How to have your EgHub account and its data deleted, including in the EgHub Android apps.": "إزاي تطلب مسح حساب EgHub وبياناته، ومنها تطبيقات EgHub للأندرويد."
+    "How to have your EgHub account and its data deleted, including in the EgHub Android apps.": "إزاي تطلب مسح حساب EgHub وبياناته، ومنها تطبيقات EgHub للأندرويد.",
+    "Last online order": "آخر ميعاد للطلب أونلاين",
+    "From this time until the branch opens (the working hours) takeaway and delivery from the menu stop. Table orders go on. Empty = no limit.": "من الساعة دي لحد ما الفرع يفتح (حسب مواعيد العمل) الطلب تيك أواي ودليفري من المنيو بيقف. طلبات الترابيزات شغالة عادي. فاضي = من غير حد.",
+    "Write the working hours in a form we can read (e.g. 12 PM – 2 AM) so online orders know when to open again.": "اكتب مواعيد العمل بشكل واضح (مثلاً 12 م - 2 ص) علشان الطلب أونلاين يعرف يرجع يفتح إمتى.",
+    "Online orders are closed now": "الطلب أونلاين مقفول دلوقتي",
+    "open at :time": "بيفتح :time",
+    "The last online order is at :time. You can still browse the menu.": "آخر طلب أونلاين الساعة :time. تقدر تتفرج على المنيو عادي.",
+    "Online orders are closed now: the last order is at :last. They open again at :time.": "الطلب أونلاين مقفول دلوقتي: آخر طلب الساعة :last، وبيفتح تاني الساعة :time."
 }

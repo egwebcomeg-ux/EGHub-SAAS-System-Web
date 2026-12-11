@@ -2,10 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Branch;
 use App\Models\MenuItem;
 use App\Models\Post;
 use App\Services\Customers\GuestAccount;
 use App\Services\Orders\BusyMode;
+use App\Services\Orders\LastOrder;
 use App\Services\PageCache;
 use App\Support\MenuIntro;
 use Closure;
@@ -146,7 +148,8 @@ class CachePublicPage
     /**
      * How long the copy may be served. Marketing pages: the configured age, never past the next scheduled blog
      * article. Menus: the configured short age, never past the next change the clock makes by itself (the greeting
-     * at 5:00, 12:00 and 17:00, the end of busy mode, an item back from a timed sold-out).
+     * at 5:00, 12:00 and 17:00, the end of busy mode, a branch's last-order time and opening, an item back from a
+     * timed sold-out).
      */
     private function maxAge(string $profile): int
     {
@@ -163,6 +166,8 @@ class CachePublicPage
         $age = $this->until($age, $greeting, $now);
         $busy = BusyMode::until();
         $age = $this->until($age, $busy?->isFuture() ? $busy : null, $now);
+        // a branch's last-order time and its opening: online ordering closes and opens again by itself
+        $age = $this->until($age, LastOrder::nextChange(Branch::query()->where('is_active', true)->whereNotNull('last_order_at')->get(), $now), $now);
         $backAt = MenuItem::query()->where('is_sold_out', true)->where('available_from', '>', $now)->min('available_from');
 
         return $this->until($age, $backAt ? Carbon::parse($backAt) : null, $now);

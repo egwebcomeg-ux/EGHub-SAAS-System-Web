@@ -374,6 +374,16 @@
             </div>
         </div>
     </div>
+@elseif ($ordersClosed ?? null)
+    <div class="mx-auto max-w-2xl px-4 pt-4" data-orders-closed>
+        <div class="flex items-start gap-3 rounded-2xl bg-amber-50 p-3 text-amber-900 ring-1 ring-amber-200">
+            <span class="text-xl">🌙</span>
+            <div class="text-sm">
+                <b class="block">{{ __('Online orders are closed now') }} · {{ __('open at :time', ['time' => $ordersClosed['until']]) }}</b>
+                <span>{{ __('The last online order is at :time. You can still browse the menu.', ['time' => $ordersClosed['last']]) }}</span>
+            </div>
+        </div>
+    </div>
 @endif
 
 @if ($categories->isNotEmpty())

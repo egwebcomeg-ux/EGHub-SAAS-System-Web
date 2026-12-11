@@ -24,6 +24,7 @@ use App\Services\Menu\BestSellers;
 use App\Services\Menu\MenuCatalog;
 use App\Services\Orders\BusyMode;
 use App\Services\Orders\CartGoal;
+use App\Services\Orders\LastOrder;
 use App\Services\PageCache;
 use App\Services\Seo\RestaurantProfile;
 use App\Services\Settings;
@@ -195,6 +196,8 @@ class MenuController extends Controller
             'shownCategories' => $shownCategories,
             'available' => $available,
             'busy' => $table === null ? BusyMode::state() : null,
+            // past the branch's last-order time: online orders closed until it opens again
+            'ordersClosed' => $table === null && ! BusyMode::isBusy() ? LastOrder::state($branch) : null,
             'hall' => $hall,
             'ways' => $ways,
             'sheetWays' => $sheetWays,
@@ -463,7 +466,8 @@ class MenuController extends Controller
      */
     public static function onlineOptions(Branch $branch, array $settings): ?array
     {
-        if (! Entitlements::current()->allows('online_ordering') || $settings['ordering_enabled'] !== '1' || BusyMode::isBusy()) {
+        if (! Entitlements::current()->allows('online_ordering') || $settings['ordering_enabled'] !== '1' || BusyMode::isBusy()
+            || LastOrder::closed($branch)) {
             return null;
         }
         $zones = $settings['online_delivery'] === '1'
@@ -516,8 +520,8 @@ class MenuController extends Controller
 
         return $branches->mapWithKeys(fn (Branch $b) => [$b->id => array_values(array_filter([
             $hall['mode'] !== 'off' ? 'dine' : null,
-            $takeaway ? 'takeaway' : null,
-            in_array($b->id, $delivering) ? 'delivery' : null,
+            $takeaway && ! LastOrder::closed($b) ? 'takeaway' : null,
+            in_array($b->id, $delivering) && ! LastOrder::closed($b) ? 'delivery' : null,
         ]))])->all();
     }
 

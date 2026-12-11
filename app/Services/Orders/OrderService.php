@@ -75,6 +75,10 @@ final class OrderService
         if (BusyMode::blocks((string) ($data['source'] ?? 'qr'), $table !== null)) {
             throw new OrderException(BusyMode::message());
         }
+        // past the branch's last-order time (until it opens again) the same orders are closed
+        if ($table === null && in_array($data['source'] ?? 'qr', ['qr', 'online'], true) && LastOrder::closed($branch)) {
+            throw new OrderException(LastOrder::message($branch));
+        }
 
         $uuid = $data['client_uuid'] ?? null;
         if ($uuid && ($existing = Order::query()->where('client_uuid', $uuid)->first())) {

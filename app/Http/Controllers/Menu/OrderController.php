@@ -16,6 +16,7 @@ use App\Services\Customers\SignIn\PhoneCodeSignIn;
 use App\Services\Delivery\DeliveryPricing;
 use App\Services\Menu\MenuCatalog;
 use App\Services\Orders\BusyMode;
+use App\Services\Orders\LastOrder;
 use App\Services\Orders\OrderException;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\Pager;
@@ -214,6 +215,9 @@ class OrderController extends Controller
         $branch = Branch::query()->where('is_active', true)->find($data['branch_id'] ?? 0) ?? MenuCatalog::defaultBranch();
         if (BusyMode::isBusy()) {
             throw new OrderException(BusyMode::message()); // the restaurant paused online ordering for a while
+        }
+        if (LastOrder::closed($branch)) {
+            throw new OrderException(LastOrder::message($branch)); // past the branch's last-order time
         }
         $online = MenuController::onlineOptions($branch, Settings::all());
         $type = $data['type'] ?? 'takeaway';
