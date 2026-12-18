@@ -156,6 +156,7 @@ Route::domain($domain)->group(function () use ($slug) {
         });
     Route::get('/sitemap.xml', [SeoController::class, 'sitemap'])->name('sitemap');
     Route::get('/robots.txt', [SeoController::class, 'robots'])->name('robots');
+    Route::get('/llms.txt', [SeoController::class, 'llms'])->name('llms');
     // Inbound WhatsApp (Meta Cloud API handshake + signed payloads, or another provider with X-EgHub-Secret).
     Route::get('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'verify'])->name('webhooks.whatsapp');
     Route::post('/webhooks/whatsapp', [WhatsAppWebhookController::class, 'receive'])->middleware('throttle:600,1');

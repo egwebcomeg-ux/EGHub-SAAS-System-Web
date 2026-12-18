@@ -94,7 +94,8 @@ class StockService
     {
         DB::transaction(function () use ($ingredient, $branch, $qty, $totalCost, $by, $note, $purchase) {
             $onHand = max(0.0, (float) IngredientStock::query()->where('ingredient_id', $ingredient->id)->sum('quantity'));
-            $unitCost = $qty > 0 ? $totalCost / $qty : 0.0;
+            // received by hand with no price written: valued at the ingredient's current cost, not at zero
+            $unitCost = $qty > 0 && ($totalCost > 0 || $purchase) ? $totalCost / $qty : null;
             if ($qty > 0 && $totalCost > 0) {
                 $ingredient->cost_per_unit = round(($onHand * $ingredient->cost_per_unit + $totalCost) / ($onHand + $qty), 4);
                 $ingredient->save();

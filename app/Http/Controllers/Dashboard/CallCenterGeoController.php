@@ -61,7 +61,7 @@ class CallCenterGeoController extends Controller
         ]);
         $branch = PosController::branch($request);
         $phone = normalize_phone((string) ($data['phone'] ?? ''));
-        $customer = $phone ? Customer::query()->where('phone', $phone)->first() : null;
+        $customer = $phone ? Customer::findByAnyPhone($phone) : null;
 
         $results = array_map(fn (array $a) => [
             'source' => $a['source'], 'label' => $a['label'] !== '' ? $a['label'].' · '.$a['text'] : $a['text'], 'text' => $a['text'],

@@ -9,6 +9,7 @@ use App\Models\LoyaltyReward;
 use App\Models\LoyaltyTransaction;
 use App\Models\Order;
 use App\Models\User;
+use App\Services\Customers\Visits;
 use App\Services\Entitlements;
 use App\Services\Marketing\WelcomeReward;
 use App\Services\Notify\GuestNotifier;
@@ -25,6 +26,9 @@ use Illuminate\Support\Facades\DB;
  */
 final class LoyaltyService
 {
+    /** The note of the points a refund of some lines took back (orderPartlyRefunded). */
+    public const PARTLY_REFUNDED = 'partial refund';
+
     public function program(): ?LoyaltyProgram
     {
         $program = LoyaltyProgram::query()->where('is_active', true)->latest('id')->first();
@@ -59,7 +63,7 @@ final class LoyaltyService
         $program = $this->program() ?? throw new \RuntimeException('No active loyalty program');
 
         return DB::transaction(function () use ($program, $phone, $name, $source) {
-            $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => mb_substr($name, 0, 100), 'source' => $source]);
+            $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => mb_substr($name, 0, 100), 'source' => $source]);
             if ($customer->name === '' && $name !== '') {
                 $customer->update(['name' => mb_substr($name, 0, 100)]);
             }
@@ -85,12 +89,9 @@ final class LoyaltyService
                 return;
             }
             $order->forceFill(['loyalty_applied_at' => now()])->save();
-            $customer = $order->customer;
-            // added in the database, not from the loaded row: two orders of one guest paid on two tills at once both count
-            Customer::query()->whereKey($customer->id)->update([
-                'visits_count' => DB::raw('visits_count + 1'), 'total_spent' => DB::raw('total_spent + '.round((float) $order->total, 2)), 'last_visit_at' => now(),
-            ]);
-            $customer->refresh();
+            // every counted order is a visit (Visits); the row is locked, so two tills at once both add their total
+            Visits::record($order->customer_id, $order);
+            $customer = $order->customer->refresh();
             app(WalletService::class)->cashback($order); // cashback feature: a share of the order back to the wallet
 
             $program = $this->program();
@@ -116,19 +117,16 @@ final class LoyaltyService
             return;
         }
         DB::transaction(function () use ($order) {
+            $countedAt = $order->loyalty_applied_at;
             $order->forceFill(['loyalty_applied_at' => null])->save();
-            if ($customer = $order->customer) {
-                $total = round((float) $order->total, 2);
-                Customer::query()->whereKey($customer->id)->update([
-                    'visits_count' => DB::raw('CASE WHEN visits_count > 0 THEN visits_count - 1 ELSE 0 END'),
-                    'total_spent' => DB::raw("CASE WHEN total_spent > $total THEN total_spent - $total ELSE 0 END"),
-                ]);
-                $customer->refresh();
-            }
+            Visits::orderReversed($order, $countedAt);
             app(WalletService::class)->reverseCashback($order);
             foreach (LoyaltyTransaction::query()->where('order_id', $order->id)->whereIn('type', ['stamp', 'points'])->with('card')->get() as $t) {
                 $card = $t->card;
-                $take = min($card->stamps, $t->amount);
+                // what a refund of some lines already took back of these points (orderPartlyRefunded)
+                $back = (int) abs((int) LoyaltyTransaction::query()->where('order_id', $order->id)->where('loyalty_card_id', $card->id)
+                    ->where('type', 'reverse')->where('note', self::PARTLY_REFUNDED)->where('id', '>', $t->id)->sum('amount'));
+                $take = min($card->stamps, max(0, $t->amount - $back));
                 $card->forceFill(['stamps' => $card->stamps - $take, 'lifetime_stamps' => max(0, $card->lifetime_stamps - $t->amount)])->save();
                 LoyaltyTransaction::query()->create(['loyalty_card_id' => $card->id, 'type' => 'reverse', 'amount' => -$take, 'order_id' => $order->id, 'note' => 'order cancelled']);
             }
@@ -136,6 +134,31 @@ final class LoyaltyService
     }
 
     /** Staff adds stamps by hand (scanned the guest's card at the counter). */
+    /**
+     * Some lines of a counted order were refunded (`$amount` of its total): that money leaves what the guest spent,
+     * and its share of the order's cashback and points goes back. Stamps stay (a visit or an item is not divisible);
+     * a refund of the whole order takes everything back (orderReversed).
+     */
+    public function orderPartlyRefunded(Order $order, float $amount): void
+    {
+        if (! $order->loyalty_applied_at || ! $order->customer_id || $amount <= 0 || $order->total <= 0) {
+            return;
+        }
+        DB::transaction(function () use ($order, $amount) {
+            $share = min(1.0, $amount / (float) $order->total);
+            Visits::spentLess($order->customer_id, $amount);
+            app(WalletService::class)->reverseCashback($order, $share);
+            foreach (LoyaltyTransaction::query()->where('order_id', $order->id)->where('type', 'points')->where('note', '!=', WelcomeReward::SOURCE)->with('card')->get() as $t) {
+                $card = LoyaltyCard::query()->lockForUpdate()->find($t->loyalty_card_id);
+                $take = min($card->stamps, (int) floor($t->amount * $share));
+                if ($take > 0) {
+                    $card->forceFill(['stamps' => $card->stamps - $take, 'lifetime_stamps' => max(0, $card->lifetime_stamps - $take)])->save();
+                    LoyaltyTransaction::query()->create(['loyalty_card_id' => $card->id, 'type' => 'reverse', 'amount' => -$take, 'order_id' => $order->id, 'note' => self::PARTLY_REFUNDED]);
+                }
+            }
+        });
+    }
+
     /**
      * Stamps or points given at the counter. A visits card takes one visit a day, like the orders: a second press the
      * same day (a double tap, the browser's back button) is refused. The guest's last visit is now, and it counts as a
@@ -151,10 +174,7 @@ final class LoyaltyService
             if ($program->type === 'visits' && $card->last_stamp_at && local_at($card->last_stamp_at)->isToday()) {
                 throw new \RuntimeException(__('A visit was already added for this guest today at :time.', ['time' => local_time($card->last_stamp_at, 'h:i A')]));
             }
-            if ($customer = $card->customer) {
-                $visitedToday = $customer->last_visit_at && local_at($customer->last_visit_at)->isToday();
-                $customer->forceFill(['last_visit_at' => now(), 'visits_count' => $customer->visits_count + ($visitedToday ? 0 : 1)])->save();
-            }
+            Visits::record($card->customer_id);
 
             return $this->add($card, max(1, min(20, $count)), $program->type === 'points' ? 'points' : 'stamp', null, $by, $branchId, $note);
         });
@@ -162,15 +182,17 @@ final class LoyaltyService
 
     public function redeem(LoyaltyReward $reward, User $by, ?int $orderId = null): LoyaltyReward
     {
-        if ($reward->status !== 'available') {
-            throw new \RuntimeException(__('This reward was already used.'));
-        }
-
         return DB::transaction(function () use ($reward, $by, $orderId) {
+            // locked: the same reward pressed on two screens at once is given once
+            $reward = LoyaltyReward::query()->lockForUpdate()->findOrFail($reward->id);
+            if ($reward->status !== 'available') {
+                throw new \RuntimeException(__('This reward was already used.'));
+            }
             $reward->update(['status' => 'redeemed', 'redeemed_at' => now(), 'redeemed_by' => $by->id, 'order_id' => $orderId]);
             $card = $reward->card;
             $card->forceFill(['rewards_available' => max(0, $card->rewards_available - 1), 'rewards_redeemed' => $card->rewards_redeemed + 1])->save();
             LoyaltyTransaction::query()->create(['loyalty_card_id' => $card->id, 'type' => 'redeem', 'amount' => 0, 'user_id' => $by->id, 'order_id' => $orderId, 'note' => $reward->label]);
+            Visits::record($card->customer_id); // the guest is here to take it
 
             return $reward;
         });
@@ -180,11 +202,13 @@ final class LoyaltyService
     public function claimPoints(LoyaltyCard $card, int $milestone, User $by): LoyaltyReward
     {
         $m = $this->milestones($card->program)[$milestone] ?? throw new \RuntimeException('Unknown reward');
-        if ($card->stamps < $m['at']) {
-            throw new \RuntimeException(__('Not enough points.'));
-        }
 
         return DB::transaction(function () use ($card, $m, $by) {
+            // locked and checked on the fresh row: two presses at once never spend the same points twice
+            $card = LoyaltyCard::query()->lockForUpdate()->findOrFail($card->id);
+            if ($card->stamps < $m['at']) {
+                throw new \RuntimeException(__('Not enough points.'));
+            }
             $card->forceFill(['stamps' => $card->stamps - $m['at']])->save();
             LoyaltyTransaction::query()->create(['loyalty_card_id' => $card->id, 'type' => 'reward', 'amount' => -$m['at'], 'user_id' => $by->id, 'note' => $m['label']]);
             $reward = $card->rewards()->create(['tenant_id' => $card->tenant_id, 'label' => $m['label'], 'type' => $m['type'], 'value' => $m['value']]);

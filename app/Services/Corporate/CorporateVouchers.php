@@ -94,10 +94,12 @@ final class CorporateVouchers
             $attributes = $this->attributes($data);
             // the date is changed with "extend" (it moves the vouchers too); the mode is printed on the vouchers
             unset($attributes['expires_on'], $attributes['mode']);
+            // counted from the locked row: the same form sent twice at once issues the extra vouchers once
+            $before = (int) $locked->quantity;
             $locked->update($attributes + ['quantity' => $quantity]);
             $locked->update(['paid_status' => CorporateContract::paidStatusFor($locked->paid_amount, $locked->totalValue())]);
-            if ($quantity > $contract->quantity) {
-                $this->issue($locked, $quantity - $contract->quantity, $data['handed_to'] ?? null, $data['handed_to_phone'] ?? null);
+            if ($quantity > $before) {
+                $this->issue($locked, $quantity - $before, $data['handed_to'] ?? null, $data['handed_to_phone'] ?? null);
             }
             Audit::record('corporate.updated', $locked->name, array_filter(['quantity' => $quantity, 'handed_to' => $data['handed_to'] ?? null]));
             $contract->setRawAttributes($locked->getAttributes(), true);
@@ -243,7 +245,7 @@ final class CorporateVouchers
     public function lookup(string $query, Branch $branch, float $total, ?User $cashier = null): array
     {
         if ($phone = normalize_phone($query)) {
-            $customer = Customer::query()->where('phone', $phone)->first();
+            $customer = Customer::findByAnyPhone($phone);
             $vouchers = CorporateVoucher::query()->with('contract')
                 ->where(fn ($q) => $q->where('pending_phone', $phone)->when($customer, fn ($q) => $q->orWhere('customer_id', $customer->id)))
                 ->whereIn('status', ['active'])->where('balance', '>', 0)->orderBy('expires_on')->orderBy('id')->limit(30)->get();
@@ -474,7 +476,7 @@ final class CorporateVouchers
         if (count($entries) > self::MAX_PER_ORDER) {
             throw new OrderException(__('At most :n vouchers on one order.', ['n' => self::MAX_PER_ORDER]));
         }
-        $customer = $phone && ($normalized = normalize_phone($phone)) ? Customer::query()->where('phone', $normalized)->first() : null;
+        $customer = $phone && ($normalized = normalize_phone($phone)) ? Customer::findByAnyPhone($normalized) : null;
         $batch = random_token(12);
 
         $picked = [];
@@ -663,7 +665,7 @@ final class CorporateVouchers
     public function linkToPhone(CorporateVoucher $voucher, string $phone, User $by): Customer
     {
         $phone = normalize_phone($phone) ?? throw new OrderException(__('Enter a valid Egyptian mobile number.'));
-        $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => '', 'source' => 'pos']);
+        $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => '', 'source' => 'pos']);
         $this->link($voucher, $customer, $by);
 
         return $customer;

@@ -11,7 +11,20 @@
     $extraBranchOff = (int) round((1 - \App\Billing\PricingRules::extraBranchShare()) * 100);
     $hasScene = view()->exists('landing.scenes.' . $module['slug']);
     $isAddon = $availability['plans']->isEmpty() && $availability['addons']->isNotEmpty();
+    // where the page sits on the site, for search engines and AI assistants (the same trail as the one on the page)
+    $breadcrumbs = [
+        '@context' => 'https://schema.org', '@type' => 'BreadcrumbList',
+        'itemListElement' => [
+            ['@type' => 'ListItem', 'position' => 1, 'name' => 'EgHub', 'item' => route('landing')],
+            ['@type' => 'ListItem', 'position' => 2, 'name' => __('Features'), 'item' => route('features')],
+            ['@type' => 'ListItem', 'position' => 3, 'name' => $module['name'], 'item' => route('features.show', $module['slug'])],
+        ],
+    ];
 @endphp
+
+@push('head')
+<script type="application/ld+json">{!! \App\Services\Seo\RestaurantProfile::json($breadcrumbs) !!}</script>
+@endpush
 
 @section('page')
 {{-- ============ HERO ============ --}}

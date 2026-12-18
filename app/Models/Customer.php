@@ -28,6 +28,17 @@ class Customer extends TenantModel
         return self::query()->where('phone', $phone)->first() ?? self::query()->where('phone_2', $phone)->first();
     }
 
+    /**
+     * The customer with this number (first or second phone), or a new one with it as their first phone: what every
+     * staff screen uses, so a guest known by two numbers is never opened twice.
+     *
+     * @param  array<string,mixed>  $values  the fields of a new customer
+     */
+    public static function firstOrCreateByAnyPhone(string $phone, array $values = []): self
+    {
+        return self::findByAnyPhone($phone) ?? self::query()->firstOrCreate(['phone' => $phone], $values);
+    }
+
     protected static function booted(): void
     {
         static::creating(function (self $customer) {

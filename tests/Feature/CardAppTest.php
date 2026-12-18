@@ -211,6 +211,30 @@ distinguished_name = dn
         });
     }
 
+    public function test_a_saved_pass_is_updated_from_the_queue_where_no_address_is_being_served(): void
+    {
+        $this->withGoogleWallet(function () {
+            Http::fake([
+                'oauth2.googleapis.com/*' => Http::response(['access_token' => 'tok', 'expires_in' => 3600]),
+                'walletobjects.googleapis.com/*' => Http::response(['id' => 'x']),
+            ]);
+            $a = $this->restaurant('cafe-a');
+            $token = $this->guest($a, '01066666666', 'Sara', 2);
+
+            // no page was opened before: nothing tells the links which address to use, as in a queue worker
+            $this->as($a, function () use ($token) {
+                $customer = Customer::query()->where('card_token', $token)->firstOrFail();
+                $customer->forceFill(['google_wallet_at' => now()])->saveQuietly();
+                LoyaltyCard::query()->where('customer_id', $customer->id)->firstOrFail()->forceFill(['stamps' => 3])->save();
+            });
+
+            Http::assertSent(fn ($request) => $request->method() === 'PUT'
+                && $request['loyaltyPoints']['balance']['string'] === '3 / 10'
+                && $request['linksModuleData']['uris'][0]['uri'] === Tenant::pathUrl('cafe-a', "card/$token")
+                && str_starts_with($request['barcode']['value'], Tenant::pathUrl('cafe-a', 'c/')));
+        });
+    }
+
     public function test_a_pass_google_does_not_have_a_day_after_save_was_opened_stops_being_updated(): void
     {
         $this->withGoogleWallet(function () {

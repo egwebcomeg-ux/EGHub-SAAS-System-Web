@@ -317,11 +317,15 @@ class TenantsController extends Controller
             return back()->withInput()->withErrors(['current_period_end' => __('Write when this paid period ends.')]);
         }
 
+        $periodEnd = isset($data['current_period_end']) ? local_day_start($data['current_period_end']) : null;
+        $before = Subscription::query()->where('tenant_id', $tenant->id)->first();
+        // a period moved by hand is reminded about again before it ends, and an active one is out of its grace days
+        $periodMoved = (string) $before?->current_period_end?->toDateTimeString() !== (string) $periodEnd?->toDateTimeString();
         $sub = SubscriptionChange::because('admin', fn () => Subscription::query()->updateOrCreate(['tenant_id' => $tenant->id], [
             'plan_id' => $data['plan_id'], 'status' => $data['status'], 'cycle_months' => $data['cycle_months'],
-            'current_period_end' => isset($data['current_period_end']) ? local_day_start($data['current_period_end']) : null,
+            'current_period_end' => $periodEnd,
             'trial_ends_at' => isset($data['trial_ends_at']) ? local_day_start($data['trial_ends_at']) : null,
-        ]));
+        ] + ($periodMoved ? ['reminded_at' => null] : []) + ($data['status'] === 'active' ? ['grace_ends_at' => null] : [])));
         if ($sub->status === 'active') {
             // a Complete subscription set by hand while the launch offer runs gets it too
             LaunchOffer::grant($sub->fresh(), $sub->current_period_start ?? now());

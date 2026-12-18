@@ -413,7 +413,7 @@ class PosController extends Controller
         $customer = null;
         // paying an open (table) order from the wallet: the cashier may name the guest now
         if ($data['method'] === WalletService::METHOD && ! $order->customer_id && ! empty($data['phone'])) {
-            $customer = Customer::query()->where('phone', normalize_phone($data['phone']) ?? '')->first();
+            $customer = Customer::findByAnyPhone(normalize_phone($data['phone']) ?? '');
             if (! $customer) {
                 return response()->json(['message' => __('No wallet for this mobile number.')], 422);
             }

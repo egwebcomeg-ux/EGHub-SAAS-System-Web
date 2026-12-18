@@ -47,7 +47,7 @@ Route::post('/forgot-password', [PasswordResetController::class, 'send'])->middl
 Route::get('/reset-password/{token}', [PasswordResetController::class, 'edit'])->name('password.reset');
 Route::post('/reset-password', [PasswordResetController::class, 'update'])->middleware('throttle:10,1')->name('password.update');
 
-Route::middleware(['auth:admin', 'admin.access'])->group(function () {
+Route::middleware(['auth:admin', 'admin.access', 'once'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::get('/', [DashboardController::class, 'index'])->name('home');
     // the header search (each group by the admin's permissions, checked in the controller)
@@ -285,7 +285,7 @@ Route::middleware(['auth:admin', 'admin.access'])->group(function () {
 // ---- Two-factor authentication: second login step, the admin's own security page, 2FA reset of a tenant user (support) ----
 Route::get('/two-factor', [TwoFactorController::class, 'show'])->name('two-factor');
 Route::post('/two-factor', [TwoFactorController::class, 'verify'])->middleware('throttle:5,1')->name('two-factor.verify');
-Route::middleware(['auth:admin', 'admin.access'])->group(function () {
+Route::middleware(['auth:admin', 'admin.access', 'once'])->group(function () {
     Route::get('/security', [SecurityController::class, 'show'])->name('security');
     Route::post('/security/two-factor', [SecurityController::class, 'enable'])->name('security.enable');
     Route::post('/security/two-factor/confirm', [SecurityController::class, 'confirm'])->middleware('throttle:10,1')->name('security.confirm');

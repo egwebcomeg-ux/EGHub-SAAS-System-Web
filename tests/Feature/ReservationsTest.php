@@ -267,4 +267,15 @@ class ReservationsTest extends TenantTestCase
         ])->assertSessionHasNoErrors();
         $this->assertSame(5, $this->as($a, fn () => Reservation::query()->count()));
     }
+
+    public function test_the_same_booking_sent_twice_is_one_booking(): void
+    {
+        $a = $this->bookable('cafe-a');
+        $this->book('cafe-a', $a)->assertRedirect();
+        $this->book('cafe-a', $a)->assertRedirect();                 // a double tap, the page sent again
+        $this->assertSame(1, $this->as($a, fn () => Reservation::query()->count()));
+
+        $this->book('cafe-a', $a, ['time' => '20:00'])->assertRedirect(); // another time is another booking
+        $this->assertSame(2, $this->as($a, fn () => Reservation::query()->count()));
+    }
 }

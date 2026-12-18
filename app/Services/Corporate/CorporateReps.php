@@ -238,7 +238,7 @@ final class CorporateReps
     /** The guest record of the rep's mobile: his allowance on the company's account is linked to it. */
     private function customerOf(CorporateRep $rep): Customer
     {
-        return Customer::query()->firstOrCreate(['phone' => $rep->phone], ['name' => $rep->name, 'source' => 'pos']);
+        return Customer::firstOrCreateByAnyPhone($rep->phone, ['name' => $rep->name, 'source' => 'pos']);
     }
 
     /**

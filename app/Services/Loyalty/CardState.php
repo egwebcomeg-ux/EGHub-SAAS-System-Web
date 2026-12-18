@@ -20,11 +20,13 @@ final class CardState
     public function __construct(private LoyaltyService $loyalty, private Membership $membership) {}
 
     /**
-     * Null when the restaurant has nothing to show on a card (same rule as the card page: 404).
+     * Null when the restaurant has nothing to show on a card (same rule as the card page: 404). The links are on the
+     * address the guest is using; $canonical gives the restaurant's own address instead, for work outside a request
+     * (queue jobs), where there is no address in use.
      *
      * @return array{restaurant:string, brand:string, title:string, name:string, url:string, color:string, type:?string, stamps:?int, required:?int, points:?int, rewards:list<string>, balance:?float, currency:string, tier:?string, packages:int, vouchers:int, version:string}|null
      */
-    public function for(Customer $customer): ?array
+    public function for(Customer $customer, bool $canonical = false): ?array
     {
         $s = Settings::all();
         $program = $this->loyalty->program();
@@ -45,9 +47,9 @@ final class CardState
             'brand' => $brand,
             'title' => $program ? (string) tr($program->title, $program->title_en) : __('My card'),
             'name' => (string) $customer->name,
-            'url' => route('menu.card', $customer->card_token),
+            'url' => $canonical ? tenant()->url('card/'.$customer->card_token) : route('menu.card', $customer->card_token),
             // what the QR carries: the counter finds the guest by it, it opens nothing of theirs (the url is their key)
-            'scan_url' => GuestAccount::scanUrl($customer),
+            'scan_url' => $canonical ? tenant()->url('c/'.GuestAccount::scanCode($customer)) : GuestAccount::scanUrl($customer),
             'color' => is_hex_color($design['bg'] ?? null) ? $design['bg'] : (is_hex_color($s['color_secondary']) ? $s['color_secondary'] : '#B5451B'),
             'type' => $program ? ($points ? 'points' : 'stamps') : null,
             'stamps' => $card && ! $points ? (int) $card->stamps : null,

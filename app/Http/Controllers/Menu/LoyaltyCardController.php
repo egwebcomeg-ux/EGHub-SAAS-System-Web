@@ -52,7 +52,7 @@ class LoyaltyCardController extends Controller
         // A number that ever used the prepaid wallet only opens from its own link (receipt QR, or this phone's
         // cookie): typing someone's mobile must never give access to their money nor show their wallet history,
         // and the answer does not say whether there is money on it.
-        $existing = Customer::query()->where('phone', $phone)->first();
+        $existing = Customer::findByAnyPhone($phone);
         if ($existing && ($existing->credit_balance != 0 || $existing->walletTransactions()->exists())
             && $request->cookie($this->cookie()) !== $existing->card_token) {
             return back()->withInput()->withErrors(['phone' => __('This number already has a card. Open it from the QR on your receipt, or ask the cashier.')]);
@@ -61,6 +61,12 @@ class LoyaltyCardController extends Controller
         // ordered here opens it from its own link or with the mobile + a delivered order's number, never by typing it.
         if ($existing && $existing->orders()->exists() && $request->cookie($this->cookie()) !== $existing->card_token) {
             return back()->withInput()->withErrors(['phone' => __('This number already has an account here. Open «My account» on the menu with your mobile and a previous order number.')]);
+        }
+        // A card that already holds stamps, points or a reward is worth something at the counter: it opens from its
+        // own link too, never by typing its owner's mobile.
+        if ($existing && $request->cookie($this->cookie()) !== $existing->card_token
+            && $existing->loyaltyCards()->where(fn ($q) => $q->where('stamps', '>', 0)->orWhere('rewards_available', '>', 0))->exists()) {
+            return back()->withInput()->withErrors(['phone' => __('This number already has a card. Open it from the QR on your receipt, or ask the cashier.')]);
         }
         $card = $loyalty->enroll($phone, $data['name'] ?? '');
         if ($request->boolean('consent')) {

@@ -191,10 +191,14 @@ final class WalletService
         }
     }
 
-    /** A cancelled order takes its cashback back — as much of it as is still on the balance (never below zero). */
-    public function reverseCashback(Order $order): ?WalletTransaction
+    /**
+     * A cancelled order takes its cashback back — as much of it as is still on the balance (never below zero). With
+     * `$share` (a refund of some lines: their part of the order, 0..1) only that part of the cashback goes back and
+     * the rest keeps its expiry.
+     */
+    public function reverseCashback(Order $order, float $share = 1.0): ?WalletTransaction
     {
-        return DB::transaction(function () use ($order) {
+        return DB::transaction(function () use ($order, $share) {
             $rows = WalletTransaction::query()->where('order_id', $order->id)->whereIn('kind', ['cashback', 'cashback_rev'])->lockForUpdate()->get();
             $given = round($rows->sum('delta'), 2);
             $cashback = $rows->firstWhere('kind', 'cashback');
@@ -202,8 +206,15 @@ final class WalletService
                 return null;
             }
             $customer = Customer::query()->lockForUpdate()->find($cashback->customer_id);
+            if ($share < 1.0) {
+                $given = round(min($given, (float) $cashback->delta * max(0.0, $share)), 2);
+                // counted as used, so the line's expiry takes only what is left of it
+                $used = round(min((float) $cashback->delta, (float) $cashback->used + $given), 2);
+                $cashback->forceFill(['used' => $used, 'settled_at' => $used >= (float) $cashback->delta - 0.004 ? now() : $cashback->settled_at])->save();
+            } else {
+                $cashback->forceFill(['settled_at' => now()])->save(); // the expiry job leaves it alone from now on
+            }
             $take = $customer ? round(min($given, (float) $customer->credit_balance), 2) : 0.0;
-            $cashback->forceFill(['settled_at' => now()])->save(); // the expiry job leaves it alone from now on
 
             return $take > 0 ? $this->move($customer, -$take, 'cashback_rev', ['order_id' => $order->id, 'note' => '#'.$order->number]) : null;
         });

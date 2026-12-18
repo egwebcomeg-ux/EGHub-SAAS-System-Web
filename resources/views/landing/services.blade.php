@@ -6,7 +6,23 @@
 @php
     $sent = session('service_sent');
     $chosen = old('service', $selected);
+    // the services as structured data: a name, what it is and its "from" price where one is published
+    $serviceList = [
+        '@context' => 'https://schema.org', '@type' => 'ItemList', 'name' => __('Services'),
+        'itemListElement' => collect($services)->values()->map(fn (array $s, int $i) => [
+            '@type' => 'ListItem', 'position' => $i + 1,
+            'item' => array_filter([
+                '@type' => 'Service', 'name' => $s['name'], 'description' => $s['summary'], 'url' => route('services') . '#' . $s['key'],
+                'provider' => ['@id' => platform_url(null, '/') . '#organization'], 'areaServed' => 'EG',
+                'offers' => $s['price'] !== null ? ['@type' => 'Offer', 'price' => $s['price'], 'priceCurrency' => 'EGP'] : null,
+            ]),
+        ])->all(),
+    ];
 @endphp
+
+@push('head')
+<script type="application/ld+json">{!! \App\Services\Seo\RestaurantProfile::json($serviceList) !!}</script>
+@endpush
 
 @section('page')
 <section data-hero class="lp-hero lp-glow">

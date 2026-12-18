@@ -7,6 +7,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\Customer;
 use App\Models\DeliveryZone;
+use App\Models\LoyaltyCard;
 use App\Models\LoyaltyProgram;
 use App\Models\MenuItem;
 use App\Models\Order;
@@ -316,5 +317,25 @@ class GuestAccountTest extends TenantTestCase
         // another restaurant's guest cannot be rotated from here
         $other = $this->guest($this->restaurant('cafe-b'), '01099999999');
         $this->actingAs($this->owner($a))->post($this->dashUrl("/customers/{$other->id}/account-link"))->assertNotFound();
+    }
+
+    public function test_a_card_with_stamps_does_not_open_by_typing_its_owners_mobile(): void
+    {
+        $a = $this->restaurant('cafe-a');
+        $this->as($a, fn () => LoyaltyProgram::query()->create([
+            'title' => 'Coffee card', 'type' => 'visits', 'stamps_required' => 10, 'reward_label' => 'Free coffee', 'card_design' => ['bg' => '#B5451B', 'stamp_bg' => '#7A1F2B', 'icon' => 'cup'],
+        ]));
+        // joined at the counter (no orders, no wallet) and stamped once by the cashier
+        $cashier = $this->staff($a, 'cashier', 'c@a.test');
+        $this->actingAs($cashier)->post($this->dashUrl('/loyalty/enroll'), ['phone' => '01044444444', 'name' => 'Mona'])->assertRedirect();
+        $card = $this->as($a, fn () => LoyaltyCard::query()->with('customer')->firstOrFail());
+        $this->post($this->subUrl('cafe-a', 'card'), ['phone' => '01044444444'])->assertRedirectContains('/card/'); // nothing on it yet
+        $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1])->assertSessionHasNoErrors();
+        auth()->logout();
+
+        $this->post($this->subUrl('cafe-a', 'card'), ['phone' => '01044444444'])->assertSessionHasErrors('phone');
+        // the guest's own phone (the card's cookie) still opens it
+        $this->withCookie('card_cafe-a', $card->customer->card_token)->post($this->subUrl('cafe-a', 'card'), ['phone' => '01044444444'])
+            ->assertRedirectContains('/card/');
     }
 }

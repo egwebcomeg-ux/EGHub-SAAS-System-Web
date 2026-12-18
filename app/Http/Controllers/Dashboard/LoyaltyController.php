@@ -142,7 +142,7 @@ class LoyaltyController extends Controller
         $customer = $card = null;
         if ($q !== '') {
             // a scanned card (its code, or an older card's link) or a mobile number
-            $customer = GuestAccount::fromScan($q) ?? Customer::query()->where('phone', normalize_phone($q) ?? $q)->first();
+            $customer = GuestAccount::fromScan($q) ?? Customer::findByAnyPhone(normalize_phone($q) ?? $q);
             $card = $customer && $program ? $loyalty->card($program, $customer)->load(['customer', 'availableRewards', 'transactions' => fn ($t) => $t->limit(10)]) : null;
         }
         $rights = Entitlements::current();
@@ -181,7 +181,7 @@ class LoyaltyController extends Controller
             $loyalty->enroll($phone, $data['name'] ?? '', 'pos');
         } else {
             // no stamp program (advanced cards only): the guest still gets a customer record and a card link
-            Customer::query()->firstOrCreate(['phone' => $phone], ['name' => mb_substr($data['name'] ?? '', 0, 100), 'source' => 'pos']);
+            Customer::firstOrCreateByAnyPhone($phone, ['name' => mb_substr($data['name'] ?? '', 0, 100), 'source' => 'pos']);
         }
 
         return redirect()->route('dash.loyalty.desk', ['q' => $phone])->with('ok', __('Card created.'));

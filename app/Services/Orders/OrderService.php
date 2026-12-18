@@ -516,8 +516,12 @@ final class OrderService
         for ($attempt = 1; ; $attempt++) {
             try {
                 $order = DB::transaction(function () use ($data, $branch, $by, $shift, $terminal, $lines, $notes, $subtotal, $discount, $service, $tax, $fee, $total, $type, $table, $soldAt, $ref, $m, $method, $parts) {
+                    // the guest's mobile typed at the till: the sale is theirs (visit, stamps, cashback), like a sale made online
+                    $phone = normalize_phone((string) ($data['customer_phone'] ?? ''));
+                    $customer = $phone && Entitlements::current()->allows('customers|wallet')
+                        ? $this->customer($phone, (string) ($data['customer_name'] ?? ''), 'pos') : null;
                     $order = Order::query()->create([
-                        'branch_id' => $branch->id, 'dining_table_id' => $table?->id,
+                        'branch_id' => $branch->id, 'dining_table_id' => $table?->id, 'customer_id' => $customer?->id,
                         'number' => OrderNumbers::next($branch),
                         'client_uuid' => $data['client_uuid'], 'tracking_token' => random_token(12),
                         'type' => $type, 'source' => 'pos', 'status' => 'served',
@@ -556,6 +560,7 @@ final class OrderService
         if ($notes !== []) {
             Audit::record('pos.offline_review', $order->reference(), ['notes' => $notes]);
         }
+        app(LoyaltyService::class)->orderCompleted($order);
 
         return ['order' => $order, 'duplicate' => false];
     }

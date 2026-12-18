@@ -15,6 +15,7 @@ use App\Http\Middleware\InitializeTenancyFromUser;
 use App\Http\Middleware\LiteSpeedCacheHeaders;
 use App\Http\Middleware\RequireFeature;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SubmitOnce;
 use App\Services\ErrorAlert;
 use App\Services\PageCache;
 use Illuminate\Foundation\Application;
@@ -63,6 +64,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'confirm.identity' => ConfirmIdentity::class,
             'page.cache' => CachePublicPage::class,
             'guest.accounts' => GuestAccountsOpen::class,
+            'once' => SubmitOnce::class,
         ]);
         // Tenancy must be initialised before route-model binding, or {model} ids would resolve outside the
         // tenant scope (another restaurant's rows). Authenticate already runs before SubstituteBindings.

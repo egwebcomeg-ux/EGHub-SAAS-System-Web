@@ -18,6 +18,7 @@ use App\Models\User;
 use App\Services\Orders\OrderService;
 use App\Services\Orders\ShiftService;
 use App\Services\Reports\SalesReport;
+use App\Services\Settings;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -198,5 +199,22 @@ class PosRefundTest extends TenantTestCase
         // the search finds an order by its number
         $this->actingAs($this->cashier)->getJson($this->dashUrl('/pos/orders/recent?q=%23'.$paid->number))->assertOk()
             ->assertJsonPath('orders.0.id', $paid->id)->assertJsonCount(1, 'orders');
+    }
+
+    public function test_a_refund_of_some_lines_takes_their_share_of_the_spend_and_the_cashback_back(): void
+    {
+        app(Billing::class)->setAddon($this->tenant, 'cards_pack', 1);
+        $this->as($this->tenant, fn () => Settings::put(['cashback_percent' => '10', 'cashback_min_order' => '0']));
+        $order = $this->sell(3, 'cash', ['customer_phone' => '01012345678', 'customer_name' => 'Mona']); // 180 cash, 18 back
+        $guest = fn () => $this->as($this->tenant, fn () => Customer::query()->where('phone', '01012345678')->firstOrFail());
+        $this->assertSame([180.0, 18.0, 1], [$guest()->total_spent, $guest()->credit_balance, $guest()->visits_count]);
+
+        $this->refund($order, ['full' => false, 'lines' => [['order_item_id' => $order->items[0]->id, 'qty' => 1]], 'method' => 'cash'], $this->manager)->assertOk();
+        // one latte of three went back: a third of the spend and of the cashback, the visit stays
+        $this->assertSame([120.0, 12.0, 1], [$guest()->total_spent, $guest()->credit_balance, $guest()->visits_count]);
+
+        // the rest goes back: nothing is left of the order on the guest
+        $this->refund($this->order($order->id), ['full' => true, 'method' => 'cash'], $this->manager)->assertOk();
+        $this->assertSame([0.0, 0.0, 0], [$guest()->total_spent, $guest()->credit_balance, $guest()->visits_count]);
     }
 }

@@ -10,6 +10,7 @@
     <div class="hidden space-y-3" data-rate-more>
         <textarea class="field min-h-20 py-2" maxlength="1000" data-comment placeholder="{{ __('Tell us more (optional)') }}"></textarea>
         <button type="button" class="btn-primary w-full" data-send-rate>{{ __('Send') }}</button>
+        <p class="hidden text-sm font-semibold text-red-700" role="alert" data-rate-error>{{ __('Your rating was not sent. Please try again in a moment.') }}</p>
     </div>
     <div class="hidden space-y-3" data-rate-done>
         <p class="font-semibold text-emerald-700">{{ __('Thank you for your feedback!') }}</p>
@@ -26,13 +27,22 @@
             box.querySelector('[data-rate-more]').classList.remove('hidden');
         }));
         box.querySelector('[data-send-rate]').addEventListener('click', async (e) => {
-            e.currentTarget.disabled = true;
+            const button = e.currentTarget;
+            const error = box.querySelector('[data-rate-error]');
+            button.disabled = true;
+            error.classList.add('hidden');
+            // a rating the server did not take (no network, too many requests) is said, never thanked for
             const res = await fetch(@js(route('menu.feedback')), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
                 body: JSON.stringify({ rating, comment: box.querySelector('[data-comment]').value, order: @js($orderToken ?? null) }),
-            });
-            const data = await res.json().catch(() => ({}));
+            }).catch(() => null);
+            const data = res ? await res.json().catch(() => ({})) : {};
+            if (!res || (!res.ok && !data.already)) {
+                button.disabled = false;
+                error.classList.remove('hidden');
+                return;
+            }
             box.querySelector('[data-stars]').classList.add('hidden');
             box.querySelector('[data-rate-more]').classList.add('hidden');
             box.querySelector('[data-rate-done]').classList.remove('hidden');

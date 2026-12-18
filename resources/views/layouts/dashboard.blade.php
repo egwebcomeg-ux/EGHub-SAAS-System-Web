@@ -260,6 +260,7 @@
             @include('dashboard.partials.phone-banner')
             @include('dashboard.partials.email-banner')
             <x-flash :toast="true" />
+            @include('partials.submit-once')
             @yield('content')
             @include('dashboard.partials.tutorials', ['tutorials' => $pageTutorials])
             @include('dashboard.partials.assistant')

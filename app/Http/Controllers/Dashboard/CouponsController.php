@@ -126,7 +126,7 @@ class CouponsController extends Controller
         if (! $phone) {
             return back()->withInput()->withErrors(['phone' => __('Enter a valid Egyptian mobile number.')]);
         }
-        $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => mb_substr((string) ($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
+        $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => mb_substr((string) ($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
         $voucher = VouchersController::issue($customer, $data, $request->user());
 
         return back()->with('ok', __('Voucher :code given: :value.', ['code' => $voucher->code, 'value' => $voucher->headline()]));

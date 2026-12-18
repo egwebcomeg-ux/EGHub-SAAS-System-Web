@@ -47,12 +47,12 @@ class FeedbackController extends Controller
         $ipHash = hash('sha256', client_ip().'|'.tenant()->getTenantKey().'|'.config('app.key'));
         // a rating tied to an order (pager, tracking) is capped per order, not per address: guests on the shop's
         // Wi-Fi share one address, so a per-address cap would drop the 4th guest's rating (complaints included)
-        $recent = Feedback::query()->where('created_at', '>=', now()->subHour());
+        // (3 ratings for an order in all: the guests of one table; without an order, 3 an hour per address)
         $limited = ($where['order_id'] ?? null) !== null
-            ? $recent->where('order_id', $where['order_id'])->count() >= 3
-            : $recent->where('ip_hash', $ipHash)->whereNull('order_id')->count() >= 3;
+            ? Feedback::query()->where('order_id', $where['order_id'])->count() >= 3
+            : Feedback::query()->where('created_at', '>=', now()->subHour())->where('ip_hash', $ipHash)->whereNull('order_id')->count() >= 3;
         if ($limited) {
-            return response()->json(['message' => __('Thank you! You already sent your rating.')], 429);
+            return response()->json(['message' => __('Thank you! You already sent your rating.'), 'already' => true], 429);
         }
         $feedback = Feedback::query()->create($where + [
             'rating' => $rating, 'comment' => trim((string) $comment) ?: null, 'ip_hash' => $ipHash,

@@ -8,6 +8,7 @@ use App\Models\PackageUse;
 use App\Models\PrepaidPackage;
 use App\Models\Shift;
 use App\Models\User;
+use App\Services\Customers\Visits;
 use App\Services\Entitlements;
 use App\Services\Orders\OrderException;
 use App\Services\Wallet\WalletService;
@@ -79,6 +80,7 @@ final class Packages
             $left = $locked->uses_left - 1;
             $locked->update(['uses_left' => $left, 'status' => $left === 0 ? 'used' : 'active']);
             $copy->setRawAttributes($locked->getAttributes(), true);
+            Visits::record($locked->customer_id); // the guest came for it (by hand: once a day)
 
             return PackageUse::query()->create([
                 'customer_package_id' => $locked->id, 'user_id' => $by->id, 'order_id' => $orderId, 'branch_id' => $branchId,

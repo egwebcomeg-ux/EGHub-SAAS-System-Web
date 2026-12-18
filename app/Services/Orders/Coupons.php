@@ -44,7 +44,7 @@ final class Coupons
             if (! $phone) {
                 throw new OrderException(__('Enter your mobile number to use this coupon.'));
             }
-            $holder = Customer::query()->where('phone', $phone)->value('id');
+            $holder = Customer::findByAnyPhone($phone)?->id;
             if ((int) $holder !== (int) $coupon->customer_id) {
                 throw new OrderException(__('This voucher belongs to another guest.'));
             }

@@ -137,7 +137,8 @@ Route::post('/native/track/{order}', [NativeTrackingController::class, 'store'])
     ->middleware('throttle:native-track')->name('native.track')
     ->withoutMiddleware([StartSession::class, ShareErrorsFromSession::class, PreventRequestForgery::class]);
 
-Route::middleware(['auth:web', 'tenant.user'])->group(function () {
+// `once`: a form of these pages is carried out once (a double tap or the back button saves nothing twice)
+Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
     // «اسألني»: the dashboard assistant, one paid model call per question (App\Services\DashboardAssistant)
@@ -819,7 +820,7 @@ Route::middleware(['auth:web', 'tenant.user'])->group(function () {
 });
 
 // ---- Marketing: automations (the "Automations" tab of the campaigns page) ----
-Route::middleware(['auth:web', 'tenant.user', 'feature:campaigns', 'permission:marketing.manage'])->group(function () {
+Route::middleware(['auth:web', 'tenant.user', 'once', 'feature:campaigns', 'permission:marketing.manage'])->group(function () {
     Route::post('/campaigns/automations/{kind}', [AutomationsController::class, 'update'])
         ->whereIn('kind', array_keys(CampaignAutomation::KINDS))->name('automations.update');
     Route::post('/campaigns/automations/{kind}/toggle', [AutomationsController::class, 'toggle'])
@@ -833,7 +834,7 @@ Route::middleware('admin.locale')->group(function () {
     Route::post('/two-factor/email', [TwoFactorController::class, 'email'])->middleware('throttle:3,1')->name('two-factor.email');
 });
 // (the account's password, two-factor and PIN are the owner's own: not for EgWeb support signed in from the admin)
-Route::middleware(['auth:web', 'tenant.user'])->group(function () {
+Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     Route::get('/security', [SecurityController::class, 'show'])->name('security');
     Route::post('/security/two-factor', [SecurityController::class, 'enable'])->middleware('support.blocked')->name('security.enable');
     Route::post('/security/two-factor/confirm', [SecurityController::class, 'confirm'])->middleware(['support.blocked', 'throttle:10,1'])->name('security.confirm');
@@ -847,19 +848,19 @@ Route::middleware(['auth:web', 'tenant.user'])->group(function () {
 });
 
 // ---- The sample data EgWeb filled in for a prospect (App\Services\DemoContent): the owner clears it in one go ----
-Route::middleware(['auth:web', 'tenant.user'])->group(function () {
+Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     Route::post('/demo/clear', [DemoContentController::class, 'destroy'])->middleware('throttle:5,1')->name('demo.clear');
 });
 
 // ---- Onboarding checklist on the home page (App\Services\Onboarding) and the illustrated tutorial ----
-Route::middleware(['auth:web', 'tenant.user'])->group(function () {
+Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     Route::post('/onboarding/skip', [OnboardingController::class, 'skip'])->name('onboarding.skip');
     Route::post('/onboarding/dismiss', [OnboardingController::class, 'dismiss'])->name('onboarding.dismiss');
     Route::get('/help', [OnboardingController::class, 'help'])->name('help');
 });
 
 // ---- EgWeb's announcements on the dashboard (App\Models\Announcement): each user hides one for themselves ----
-Route::middleware(['auth:web', 'tenant.user'])->group(function () {
+Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     Route::post('/announcements/{announcement}/dismiss', [AnnouncementsController::class, 'dismiss'])->whereNumber('announcement')
         ->middleware('support.blocked')->name('announcements.dismiss');
 });

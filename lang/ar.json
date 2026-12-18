@@ -8084,5 +8084,7 @@
     "Online orders are closed now: the last order is at :last. They open again at :time.": "الطلب أونلاين مقفول دلوقتي: آخر طلب الساعة :last، وبيفتح تاني الساعة :time.",
     "A visit was already added for this guest today at :time.": "الزيارة اتسجلت للعميل ده النهارده الساعة :time، ومينفعش تتسجل مرتين في نفس اليوم.",
     "This was already added. Search for the guest again to add another.": "دي اتضافت خلاص. لو عايز تضيف تاني دوّر على العميل من جديد.",
-    "No visits yet": "لسه مفيش زيارات"
+    "No visits yet": "لسه مفيش زيارات",
+    "This was already sent, nothing was saved a second time. Open the page again to send a new one.": "ده اتبعت قبل كده واتسجّل مرة واحدة، ومفيش حاجة اتسجّلت تاني. افتح الصفحة من جديد لو عايز تبعت تاني.",
+    "Your rating was not sent. Please try again in a moment.": "تقييمك موصلش. جرّب تاني بعد لحظة."
 }

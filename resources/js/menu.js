@@ -1495,7 +1495,23 @@ if (dataEl) {
         if (couponField?.value) couponField.closest('details')?.setAttribute('open', '');
     } catch {}
     const sendBtn = $('[data-send-order]');
+    // The order's one-time key is kept on this phone with the cart it was made for: an order that reached the
+    // restaurant while the answer was lost (the network dropped, the page was reloaded) is sent again with the same
+    // key, and the server answers with that order instead of making a second one. A changed cart is a new order.
+    const sendKey = `${storeKey}.send`;
+    const cartSignature = () => JSON.stringify(cart.map((l) => [l.item_id, l.qty, l.option_ids, l.notes]));
+    const orderKey = () => {
+        const signature = cartSignature();
+        try {
+            const kept = JSON.parse(localStorage.getItem(sendKey) || 'null');
+            if (kept?.uuid && kept.signature === signature && Date.now() - kept.at < 2 * 3600000) return kept.uuid;
+        } catch {}
+        const uuid = crypto.randomUUID?.() ?? ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+        try { localStorage.setItem(sendKey, JSON.stringify({ uuid, signature, at: Date.now() })); } catch {}
+        return uuid;
+    };
     let clientUuid = null;
+    let sentSignature = null;
     sendBtn?.addEventListener('click', async () => {
         if (!cart.length) return;
         const errorBox = $('[data-order-error]');
@@ -1516,7 +1532,9 @@ if (dataEl) {
         sendBtn.dataset.busy = '1';
         const label = sendBtn.textContent;
         sendBtn.textContent = T.sending;
-        clientUuid ??= crypto.randomUUID?.() ?? ([1e7] + -1e3 + -4e3 + -8e3 + -1e11).replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16));
+        // storage blocked: the key still lasts as long as the page and the cart do
+        if (!clientUuid || sentSignature !== cartSignature()) clientUuid = orderKey();
+        sentSignature = cartSignature();
         try {
             const res = await fetch(M.orderUrl, {
                 method: 'POST',
@@ -1550,6 +1568,8 @@ if (dataEl) {
             rememberLastOrder();
             rememberGuest();
             try { localStorage.removeItem(refKey); } catch {}
+            try { localStorage.removeItem(sendKey); } catch {}
+            clientUuid = null;
             try { sessionStorage.removeItem(funnelKey); } catch {} // a next order in this tab is a new way to count
             cart = [];
             save();

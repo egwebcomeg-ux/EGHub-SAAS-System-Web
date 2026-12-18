@@ -50,7 +50,7 @@ class VouchersController extends Controller
             if (! $phone) {
                 return back()->withInput()->withErrors(['phone' => __('Enter a valid Egyptian mobile number.')]);
             }
-            $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => mb_substr((string) ($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
+            $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => mb_substr((string) ($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
         }
 
         $voucher = Coupon::query()->create($this->attributes($data, $request) + [

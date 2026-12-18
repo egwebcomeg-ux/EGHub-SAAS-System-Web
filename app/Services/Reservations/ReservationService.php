@@ -6,6 +6,7 @@ use App\Models\Branch;
 use App\Models\Customer;
 use App\Models\Reservation;
 use App\Models\User;
+use App\Services\Customers\Visits;
 use App\Services\Entitlements;
 use App\Services\Notify\ReservationNotifier;
 use App\Services\Push\StaffPush;
@@ -195,6 +196,12 @@ final class ReservationService
         $reservation = DB::transaction(function () use ($data, $branch, $by, $staff, $c, $party, $phone, $name, $at) {
             // one booking at a time per branch, so two guests can never take the same last seats
             Branch::query()->whereKey($branch->id)->lockForUpdate()->first();
+            // the same booking sent twice (a double tap, the page sent again): the first one is the booking
+            $same = Reservation::query()->where('branch_id', $branch->id)->where('phone', $phone)->where('starts_at', $at)
+                ->whereIn('status', ['pending', 'confirmed'])->first();
+            if ($same) {
+                return $same;
+            }
             if (! $staff && Reservation::query()->where('phone', $phone)->whereIn('status', ['pending', 'confirmed'])
                 ->where('starts_at', '>', now())->count() >= self::MAX_PER_PHONE) {
                 throw new ReservationException(__('You already have :n upcoming bookings. Call the restaurant to book more.', ['n' => self::MAX_PER_PHONE]));
@@ -213,6 +220,9 @@ final class ReservationService
                 'source' => $staff ? 'staff' : 'guest', 'token' => random_token(12), 'created_by' => $by?->id,
             ]);
         });
+        if (! $reservation->wasRecentlyCreated) {
+            return $reservation;
+        }
         $this->notifier->created($reservation);
         if ($by === null) {
             app(StaffPush::class)->reservationCreated($reservation); // a guest's booking: the staff's phones (EgHub app)
@@ -233,8 +243,8 @@ final class ReservationService
             $reservation->{$column} = now();
         }
         $reservation->save();
-        if ($to === 'seated' && $reservation->customer_id) {
-            $reservation->customer()->update(['last_visit_at' => now()]);
+        if ($to === 'seated') {
+            Visits::record($reservation->customer_id);
         }
         $this->notifier->statusChanged($reservation, $from);
 
@@ -274,7 +284,7 @@ final class ReservationService
 
     private function customer(string $phone, string $name): Customer
     {
-        $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => $name, 'source' => 'reservation']);
+        $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => $name, 'source' => 'reservation']);
         if ($customer->name === '' && $name !== '') {
             $customer->update(['name' => $name]);
         }

@@ -55,7 +55,7 @@ class LoyaltyTest extends TenantTestCase
         return $this->as($t, fn () => LoyaltyCard::query()->whereHas('customer', fn ($q) => $q->where('phone', $phone))->with('customer')->first());
     }
 
-    public function test_a_served_order_counts_a_visit_and_one_stamp_per_day(): void
+    public function test_every_served_order_is_a_visit_and_a_visits_card_takes_one_stamp_a_day(): void
     {
         $a = $this->restaurant('cafe-a');
         $this->program($a);
@@ -67,13 +67,15 @@ class LoyaltyTest extends TenantTestCase
         $this->assertSame(1, $card->customer->visits_count);
         $this->assertSame(120.0, $card->customer->total_spent);
 
-        $this->servedOrder($a, $latte, '01011111111');            // same day: no second stamp
+        $this->servedOrder($a, $latte, '01011111111');            // same day: the guest came again, the card takes no second stamp
         $this->assertSame(1, $this->card($a, '01011111111')->stamps);
         $this->assertSame(2, $this->card($a, '01011111111')->customer->visits_count);
+        $this->assertSame(180.0, $this->card($a, '01011111111')->customer->total_spent);
 
         $this->travel(1)->days();
         $this->servedOrder($a, $latte, '01011111111');
         $this->assertSame(2, $this->card($a, '01011111111')->stamps);
+        $this->assertSame(3, $this->card($a, '01011111111')->customer->visits_count);
     }
 
     public function test_item_stamps_count_only_qualifying_items(): void
@@ -131,13 +133,19 @@ class LoyaltyTest extends TenantTestCase
         $this->assertSame(1, $card->stamps);
         $this->assertSame(1, $card->customer->visits_count);
         $this->assertTrue($card->customer->last_visit_at->isToday());
+        // the day's first order is the visit the counter recorded; one more order is the guest coming again
+        $latte = $this->item($a, 'Latte', 60);
+        $this->servedOrder($a, $latte, '01044444444');
+        $this->assertSame(1, $this->card($a, '01044444444')->customer->visits_count);
+        $this->servedOrder($a, $latte, '01044444444');
+        $this->assertSame(2, $this->card($a, '01044444444')->customer->visits_count);
         $this->actingAs($cashier)->get($this->dashUrl('/loyalty?q=01044444444'))->assertOk()->assertSee('data-last-visit', false)
             ->assertSee(local_time($card->customer->last_visit_at, 'Y/m/d'));
 
         $this->travel(1)->days();
         $this->actingAs($cashier)->post($this->dashUrl("/loyalty/cards/{$card->id}/stamp"), ['count' => 1, 'once' => 'form-3'])->assertSessionHasNoErrors();
         $this->assertSame(2, $this->card($a, '01044444444')->stamps);
-        $this->assertSame(2, $this->card($a, '01044444444')->customer->visits_count);
+        $this->assertSame(3, $this->card($a, '01044444444')->customer->visits_count);
     }
 
     public function test_cancelling_a_counted_order_takes_the_stamp_back(): void

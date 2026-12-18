@@ -62,7 +62,8 @@ class SyncGoogleWalletCard implements ShouldBeUnique, ShouldQueue
         if ($customer === null || $customer->google_wallet_at === null) {
             return;
         }
-        $state = $cards->for($customer);
+        // a queue worker serves no address: the pass carries the restaurant's own links
+        $state = $cards->for($customer, canonical: true);
         $object = $state ? $passes->googleObjectFor($state) : null;
         if ($object === null) {
             return;

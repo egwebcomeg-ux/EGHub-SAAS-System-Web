@@ -80,6 +80,12 @@ final class CorporateBookings
         if ($name === '') {
             throw new OrderException(__('Write the name of who is coming.'));
         }
+        // the same request sent twice (a double tap, the page sent again): the first one is the request
+        $same = $contract->bookings()->where('status', 'requested')->where('visit_at', $at)->where('rep_phone', $phone)
+            ->where('party_size', $party)->where('budget', $budget)->first();
+        if ($same) {
+            return $same;
+        }
         if ($source === 'portal' && $contract->bookings()->where('status', 'requested')->count() >= self::MAX_WAITING) {
             throw new OrderException(__('You already have :n visits waiting for the restaurant. Call the restaurant.', ['n' => self::MAX_WAITING]));
         }
@@ -140,7 +146,7 @@ final class CorporateBookings
             $day = local_today($locked->visit_at);
 
             if ($meals > 0) {
-                $rep = Customer::query()->firstOrCreate(['phone' => $locked->rep_phone], ['name' => $locked->rep_name, 'source' => 'pos']);
+                $rep = Customer::firstOrCreateByAnyPhone($locked->rep_phone, ['name' => $locked->rep_name, 'source' => 'pos']);
                 $this->vouchers->issueOne($contract, $meals, $day, $day, 'balance', $locked->id, $rep->id);
             }
             if ($rest > 0) {

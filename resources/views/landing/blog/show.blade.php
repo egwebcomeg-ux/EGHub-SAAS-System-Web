@@ -4,18 +4,21 @@
 
 @php
     $url = route('blog.show', $post->slug);
+    // an article written in English too is its own page at ?lang=en: each language is its own canonical, linked by hreflang
+    $hasEnglish = trim((string) $post->body_en) !== '';
+    $pageUrl = $url . ($hasEnglish && request()->query('lang') === 'en' ? '?lang=en' : '');
     $cover = $post->cover ? url('/storage/' . $post->cover) : null;
     $jsonLd = [
         '@context' => 'https://schema.org', '@type' => 'BlogPosting',
         'headline' => $post->displayTitle(), 'description' => $post->displayDescription(),
         'datePublished' => $post->published_at->toAtomString(), 'dateModified' => $post->updated_at->toAtomString(),
-        'mainEntityOfPage' => $url, 'inLanguage' => $post->isArabicBody() ? 'ar' : 'en',
+        'mainEntityOfPage' => $pageUrl, 'inLanguage' => $post->isArabicBody() ? 'ar' : 'en',
         'author' => ['@type' => 'Organization', 'name' => 'EgHub'],
         'publisher' => ['@type' => 'Organization', 'name' => 'EgHub', 'logo' => ['@type' => 'ImageObject', 'url' => url('/icons/eghub-512.png')]],
     ] + ($cover ? ['image' => [$cover]] : []);
 @endphp
 
-@section('canonical', $url)
+@section('canonical', $pageUrl)
 @section('og_type', 'article')
 {{-- the post's own cover when it has one; otherwise the blog's card (cards are drawn ahead on a developer machine, never per post on the server) --}}
 @if ($cover)
@@ -25,6 +28,11 @@
 @endif
 
 @push('head')
+@if ($hasEnglish)
+<link rel="alternate" hreflang="ar" href="{{ $url }}">
+<link rel="alternate" hreflang="en" href="{{ $url }}?lang=en">
+<link rel="alternate" hreflang="x-default" href="{{ $url }}">
+@endif
 <meta property="article:published_time" content="{{ $post->published_at->toAtomString() }}">
 <script type="application/ld+json">{!! json_encode($jsonLd, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) !!}</script>
 @endpush

@@ -143,7 +143,6 @@
                     @if ($card)
                         <form method="post" action="{{ route('dash.loyalty.stamp', $card) }}" class="mt-4 flex flex-wrap items-center gap-2">
                             @csrf
-                            <input type="hidden" name="once" value="{{ \Illuminate\Support\Str::uuid() }}">
                             <input class="field w-20 text-center" name="count" type="number" min="1" max="20" value="1">
                             <input class="field flex-1" name="note" maxlength="100" placeholder="{{ __('Note (optional)') }}">
                             <button class="btn-primary">{{ $program->type === 'points' ? __('Add points') : __('Add stamp') }}</button>

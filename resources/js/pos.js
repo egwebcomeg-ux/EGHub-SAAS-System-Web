@@ -70,10 +70,27 @@ if (dataEl) {
             body: body ? JSON.stringify(body) : undefined,
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(data.message || (data.errors ? Object.values(data.errors)[0][0] : res.status));
+        if (!res.ok) throw Object.assign(new Error(data.message || (data.errors ? Object.values(data.errors)[0][0] : res.status)), { status: res.status });
         return data;
     }
     const getJson = (url) => api(url, null, 'GET');
+    // Money that moves once (a top-up, a gift card, a refund, a drawer movement): the request carries a one-time key,
+    // kept until the server answers. When the answer is lost and the cashier presses again, the same key goes and the
+    // server says it was already saved (409) instead of saving it twice (App\Http\Middleware\SubmitOnce).
+    const onceKeys = new Map();
+    async function apiOnce(url, body) {
+        const signature = url + '|' + JSON.stringify(body);
+        const key = onceKeys.get(signature) ?? uuid();
+        onceKeys.set(signature, key);
+        try {
+            const data = await api(url, { ...body, _once: key });
+            onceKeys.delete(signature);
+            return data;
+        } catch (e) {
+            if (e.status === 409) onceKeys.delete(signature); // told it is saved: a next press is a new one
+            throw e;
+        }
+    }
 
     // ---- menu grid ----
     function renderCats() {
@@ -1528,7 +1545,7 @@ if (dataEl) {
             if (!(Number($('[data-topup-amount]').value) > 0)) return show($('[data-topup-error]'), T.enterAmount);
             btn.disabled = true;
             try {
-                const r = await api(D.urls.topup, {
+                const r = await apiOnce(D.urls.topup, {
                     phone: $('[data-topup-phone]').value.trim(), name: $('[data-topup-name]').value.trim(),
                     amount: Number($('[data-topup-amount]').value), method: topupMethod,
                 });
@@ -1563,7 +1580,7 @@ if (dataEl) {
             btn.disabled = true;
             const win = window.open('about:blank', '_blank', 'width=420,height=700'); // opened on the tap so it is not blocked
             try {
-                const r = await api(D.urls.giftSell, {
+                const r = await apiOnce(D.urls.giftSell, {
                     amount: Number($('[data-gift-amount]').value), method: giftMethod,
                     recipient_phone: $('[data-gift-phone]').value.trim() || null, message: $('[data-gift-message]').value.trim() || null,
                 });
@@ -1981,7 +1998,7 @@ if (dataEl) {
             btn.disabled = true;
             const win = window.open('about:blank', '_blank', 'width=420,height=700'); // opened on the tap so it is not blocked
             try {
-                const r = await api(D.urls.refund.replace('__ID__', target.id), body);
+                const r = await apiOnce(D.urls.refund.replace('__ID__', target.id), body);
                 if (win) win.location = r.receipt; else window.open(r.receipt, '_blank');
                 refundDialog.close();
                 loadRecent();
@@ -2015,7 +2032,7 @@ if (dataEl) {
             const btn = e.currentTarget;
             btn.disabled = true;
             try {
-                const r = await api(D.urls.cashMove, {
+                const r = await apiOnce(D.urls.cashMove, {
                     type: $('[data-cash-type]:checked').value, amount, reason: $('[data-cash-reason]').value.trim(), category: $('[data-cash-category]').value || null,
                 });
                 show('[data-cash-done]', r.expected_cash == null ? T.cashSavedBlind : T.cashSaved.replace('__A__', fmt(r.expected_cash)));

@@ -151,7 +151,7 @@ final class Billing
             if ($same) {
                 return $same;
             }
-            $open->each->update(['status' => 'void']);
+            $this->voidUnclaimed($open);
 
             $invoice = Invoice::query()->create([
                 'tenant_id' => $tenant->id, 'number' => 'TMP-'.random_token(6), 'kind' => 'subscription',
@@ -197,8 +197,8 @@ final class Billing
         }
 
         return DB::transaction(function () use ($tenant, $addon, $quantity, $amount, $label) {
-            Invoice::query()->where('tenant_id', $tenant->id)->where('status', 'open')->where('kind', 'addon')
-                ->where('meta->addon', $addon->key)->update(['status' => 'void']);
+            $this->voidUnclaimed(Invoice::query()->where('tenant_id', $tenant->id)->where('status', 'open')->where('kind', 'addon')
+                ->where('meta->addon', $addon->key)->get());
             $invoice = Invoice::query()->create([
                 'tenant_id' => $tenant->id, 'number' => 'TMP-'.random_token(6), 'kind' => 'addon',
                 'lines' => [['label' => $label, 'amount' => $amount]], 'subtotal' => $amount, 'discount' => 0, 'total' => $amount,
@@ -241,8 +241,8 @@ final class Billing
         $total = round(max(0, array_sum(array_column($lines, 'amount'))), 2);
 
         return DB::transaction(function () use ($tenant, $add, $remove, $lines, $total) {
-            Invoice::query()->where('tenant_id', $tenant->id)->where('status', 'open')->where('kind', 'addon')
-                ->whereNotNull('meta->custom_add')->update(['status' => 'void']);
+            $this->voidUnclaimed(Invoice::query()->where('tenant_id', $tenant->id)->where('status', 'open')->where('kind', 'addon')
+                ->whereNotNull('meta->custom_add')->get());
             $invoice = Invoice::query()->create([
                 'tenant_id' => $tenant->id, 'number' => 'TMP-'.random_token(6), 'kind' => 'addon',
                 'lines' => $lines, 'subtotal' => $total, 'discount' => 0, 'total' => $total, 'status' => 'open', 'due_at' => now()->addDays(3),
@@ -328,6 +328,19 @@ final class Billing
         Entitlements::flush($tenant->getTenantKey());
     }
 
+    /**
+     * A new invoice replaces the open ones of its kind, except one the restaurant already said it paid by transfer
+     * (a pending claim): that one stays open until EgWeb confirms or refuses the transfer, so the money is never lost.
+     *
+     * @param  Collection<int, Invoice>  $open
+     */
+    private function voidUnclaimed(Collection $open): void
+    {
+        $claimed = Payment::query()->whereIn('invoice_id', $open->modelKeys())->where('status', 'pending')
+            ->whereNotIn('gateway', Payment::ONLINE_GATEWAYS)->pluck('invoice_id')->all();
+        $open->reject(fn (Invoice $i) => in_array($i->id, $claimed, true))->each->update(['status' => 'void']);
+    }
+
     /** The restaurant says it transferred the money: recorded as a pending payment for EgWeb to confirm. */
     public function claimManualPayment(Invoice $invoice, string $method, string $reference, ?string $sender): Payment
     {
@@ -383,14 +396,16 @@ final class Billing
 
     /**
      * The sales side of a paid invoice: the team discount it carried uses one of its invoices, and a restaurant that
-     * paid anything is a won lead of the follow-up.
+     * paid for a plan or a monthly add-on is a won lead of the follow-up. A pack of WhatsApp credits alone is not a
+     * subscription: the lead stays open, and the deal is counted when the restaurant subscribes.
      */
     private function settleSales(Invoice $invoice): void
     {
         if ($id = $invoice->meta['tenant_discount_id'] ?? null) {
             TenantDiscount::query()->whereKey($id)->whereColumn('invoices_used', '<', 'invoices')->increment('invoices_used');
         }
-        if ($invoice->total > 0) {
+        $creditsOnly = $invoice->kind === 'addon' && AddonPrice::query()->where('key', $invoice->meta['addon'] ?? '')->first()?->isCreditPack();
+        if ($invoice->total > 0 && ! $creditsOnly) {
             Lead::markWon($invoice->tenant, $invoice);
         }
     }

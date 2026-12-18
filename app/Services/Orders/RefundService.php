@@ -72,6 +72,9 @@ final class RefundService
             if ($everything) {
                 app(LoyaltyService::class)->orderReversed($locked);
                 app(Coupons::class)->release($locked);
+            } elseif (! $row->is_full) {
+                // some lines only: their share of the guest's spend, cashback and points goes back with them
+                app(LoyaltyService::class)->orderPartlyRefunded($locked, (float) $row->amount);
             }
             $locked->forceFill(['refunded_amount' => $refunded, 'refund_status' => $row->is_full || $everything ? 'full' : 'partial'])->save();
             $order->setRawAttributes($locked->getAttributes(), true);

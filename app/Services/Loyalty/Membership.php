@@ -64,7 +64,7 @@ final class Membership
         if (! $phone || $amount <= 0 || ! self::enabled()) {
             return [null, 0.0];
         }
-        $customer = Customer::query()->where('phone', $phone)->first();
+        $customer = Customer::findByAnyPhone($phone);
         $tier = $customer ? $this->tierFor($customer) : null;
         if (! $tier || $tier->discount_percent <= 0) {
             return [$tier, 0.0];

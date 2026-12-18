@@ -58,7 +58,7 @@ class WalletController extends Controller
         if (! $phone) {
             return response()->json(['message' => __('Enter a valid Egyptian mobile number.')], 422);
         }
-        $customer = Customer::query()->where('phone', $phone)->first();
+        $customer = Customer::findByAnyPhone($phone);
 
         return response()->json([
             'found' => (bool) $customer, 'phone' => $phone, 'name' => $customer?->name ?? '',
@@ -79,7 +79,7 @@ class WalletController extends Controller
         if (! $phone) {
             return response()->json(['message' => __('Enter a valid Egyptian mobile number.')], 422);
         }
-        $customer = Customer::query()->firstOrCreate(['phone' => $phone], ['name' => mb_substr(trim($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
+        $customer = Customer::firstOrCreateByAnyPhone($phone, ['name' => mb_substr(trim($data['name'] ?? ''), 0, 100), 'source' => 'pos']);
         try {
             $tx = $wallet->topUp($customer, (float) $data['amount'], $data['method'], $request->user(), $shifts->current($request->user()));
         } catch (OrderException $e) {
@@ -104,7 +104,7 @@ class WalletController extends Controller
             'buyer_phone' => 'nullable|string|max:20',
         ]);
         $buyerPhone = ! empty($data['buyer_phone']) ? normalize_phone($data['buyer_phone']) : null;
-        $buyer = $buyerPhone ? Customer::query()->firstOrCreate(['phone' => $buyerPhone], ['name' => '', 'source' => 'pos']) : null;
+        $buyer = $buyerPhone ? Customer::firstOrCreateByAnyPhone($buyerPhone, ['name' => '', 'source' => 'pos']) : null;
         try {
             $card = $wallet->sellGiftCard((float) $data['amount'], $data['method'], $request->user(), $shifts->current($request->user()),
                 $data['recipient_phone'] ?? null, $data['message'] ?? null, $buyer);

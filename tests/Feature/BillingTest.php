@@ -280,4 +280,24 @@ class BillingTest extends TenantTestCase
         $this->get($this->dashUrl('/welcome/'.$this->owner($a)->id))->assertForbidden();
         $this->get(URL::temporarySignedRoute('dash.welcome', now()->subMinute(), ['user' => $this->owner($a)->id]))->assertForbidden();
     }
+
+    public function test_an_invoice_with_a_transfer_claim_stays_open_when_another_plan_is_picked(): void
+    {
+        PlatformSetting::put('pay_instapay_enabled', '1');
+        PlatformSetting::put('pay_instapay_handle', 'egweb@instapay');
+        $a = $this->restaurant('cafe-a', 'pro', trial: true);
+        $owner = $this->owner($a);
+        $claimed = app(Billing::class)->invoiceForPlan($a, $this->plan('pro'), 1);
+        $this->actingAs($owner)->post($this->dashUrl("/billing/invoices/{$claimed->number}/claim"), ['method' => 'instapay', 'reference' => 'TX-9'])
+            ->assertSessionHasNoErrors();
+
+        // the owner picks another period before EgWeb confirms the transfer: the claimed invoice is not lost
+        $second = app(Billing::class)->invoiceForPlan($a, $this->plan('pro'), 6);
+        $this->assertSame(['open', 'open'], [$claimed->fresh()->status, $second->status]);
+        $this->actingAs($this->admin(), 'admin')->get($this->adminUrl('/invoices'))->assertOk()->assertSee('TX-9');
+
+        // an invoice nobody claimed is still replaced
+        $third = app(Billing::class)->invoiceForPlan($a, $this->plan('pro'), 12);
+        $this->assertSame(['open', 'void', 'open'], [$claimed->fresh()->status, $second->fresh()->status, $third->status]);
+    }
 }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Post;
 use App\Services\Seo\Directory;
 use App\Support\SiteModules;
+use App\Support\SiteServices;
 use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -25,7 +26,7 @@ class SeoController extends Controller
         $ttl = $nextPost ? (int) max(60, min(3600, ceil(now()->diffInSeconds(Carbon::parse($nextPost))) + 1)) : 3600;
         $xml = Cache::remember('seo.sitemap.'.platform_url(null, ''), $ttl, function () {
             $urls = [];
-            foreach (['landing', 'features', 'apps', 'pricing', 'tools.qr', 'screens.supported', 'terms', 'privacy', 'refund', 'delete-account'] as $name) {
+            foreach (['landing', 'features', 'apps', 'pricing', 'services', 'tools.qr', 'screens.supported', 'terms', 'privacy', 'refund', 'delete-account'] as $name) {
                 $urls[] = [route($name), null];
             }
             foreach (array_keys(SiteModules::all()) as $slug) {
@@ -102,6 +103,63 @@ class SeoController extends Controller
     public function robots(): Response
     {
         return $this->text("User-agent: *\nAllow: /\n\nSitemap: ".platform_url(null, 'sitemap.xml')."\n");
+    }
+
+    /**
+     * llms.txt (llmstxt.org): the site in one plain page for AI assistants: what EgHub is, then a link and one line for
+     * every module, the main pages, the one-time services and the latest articles. Written from the same content as
+     * the pages (SiteModules, SiteServices, the blog), in English, so it never says more than the site does.
+     */
+    public function llms(): Response
+    {
+        $body = Cache::remember('seo.llms.'.platform_url(null, ''), 3600, function () {
+            $locale = app()->getLocale();
+            app()->setLocale('en');
+            try {
+                $link = fn (string $title, string $url, string $about = '') => '- ['.$title.']('.$url.')'.($about !== '' ? ': '.$about : '');
+                $lines = [
+                    '# EgHub',
+                    '',
+                    '> '.__('A free QR menu for cafes and restaurants in Egypt, with table and online ordering without commission, a loyalty card and a print-ready menu when you need them.'),
+                    '',
+                    'EgHub is a restaurant system for Egypt, in Arabic and English. Every page exists in Arabic (the plain address) and in English (add ?lang=en).',
+                    '',
+                    '## Main pages',
+                    '',
+                    $link('Home', route('landing')),
+                    $link('Features', route('features'), 'every module of the system'),
+                    $link('Pricing', route('pricing'), 'the plans and what each one includes'),
+                    $link('Apps', route('apps'), 'the apps for the staff'),
+                    $link('Services', route('services'), 'one-time services done for the restaurant'),
+                    $link('Restaurants directory', route('directory'), 'restaurants and cafes that use EgHub'),
+                    $link('Blog', route('blog')),
+                    '',
+                    '## Modules',
+                    '',
+                ];
+                foreach (SiteModules::all() as $slug => $module) {
+                    $lines[] = $link($module['name'], route('features.show', $slug), $module['summary']);
+                }
+                $lines = [...$lines, '', '## Services', ''];
+                foreach (SiteServices::all() as $service) {
+                    $lines[] = $link($service['name'], route('services').'#'.$service['key'], $service['summary']);
+                }
+                $posts = Post::query()->published()->latest('published_at')->limit(30)->get();
+                if ($posts->isNotEmpty()) {
+                    $lines = [...$lines, '', '## Articles', ''];
+                    foreach ($posts as $post) {
+                        $lines[] = $link($post->displayTitle(), route('blog.show', $post->slug), $post->displayDescription());
+                    }
+                }
+                $lines = [...$lines, '', '## Policies', '', $link('Terms', route('terms')), $link('Privacy', route('privacy')), $link('Refund policy', route('refund'))];
+
+                return implode("\n", $lines)."\n";
+            } finally {
+                app()->setLocale($locale);
+            }
+        });
+
+        return $this->text($body);
     }
 
     /** Dashboard and admin hosts: nothing to index. */

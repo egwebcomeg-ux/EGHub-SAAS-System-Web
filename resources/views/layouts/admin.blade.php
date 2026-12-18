@@ -94,6 +94,7 @@
         </header>
         <main class="mx-auto w-full max-w-7xl min-w-0 flex-1 px-4 py-6 sm:px-6">
             <x-flash />
+            @include('partials.submit-once')
             {{-- Meta stopped the EgHub number from sending: said on every page until an answer goes out again --}}
             @if ($admin->allows('inbox.manage') && ($whatsappBlockedSince = \App\Services\WhatsApp\PlatformSending::blockedSince()))
                 @php($whatsappUnanswered = \App\Services\WhatsApp\PlatformSending::unanswered())
