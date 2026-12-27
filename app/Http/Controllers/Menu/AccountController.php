@@ -11,6 +11,7 @@ use App\Services\Customers\GuestAccount;
 use App\Services\Customers\SignIn\OrderNumberSignIn;
 use App\Services\Customers\SignIn\SignInGuard;
 use App\Services\Loyalty\CardState;
+use App\Services\Marketing\Referrals;
 use App\Services\Menu\MenuCatalog;
 use App\Services\Settings;
 use App\Services\Wallet\WalletService;
@@ -89,6 +90,7 @@ class AccountController extends Controller
             'card' => $card,
             'wallet' => WalletService::enabled() ? round((float) $customer->credit_balance, 2) : null,
             'shareUrl' => GuestAccount::publicUrl($customer),
+            'invite' => Referrals::forAccount($customer),
         ], 200, self::HEADERS)->withCookie(GuestAccount::rememberCookie($customer->card_token));
     }
 

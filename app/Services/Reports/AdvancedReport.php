@@ -11,13 +11,14 @@ use App\Models\MenuItem;
 use App\Models\MenuItemView;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\RecipeLine;
 use App\Services\Entitlements;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
- * The "advanced" part of the reports (feature advanced_reports): item opens vs orders, an hour × weekday heat map,
+ * The "advanced" part of the reports (feature advanced_reports): item opens vs orders, menu engineering, an hour × weekday heat map,
  * branches side by side, sources and order types, loyalty, new vs returning guests per week, and the same range
  * compared with the period just before it. Aggregated in PHP like SalesReport (same code on MySQL and SQLite).
  */
@@ -25,6 +26,9 @@ final class AdvancedReport
 {
     /** Items opened at least this often in the range can appear in "viewed but rarely ordered". */
     public const MIN_VIEWS = 5;
+
+    /** Menu engineering compares items with each other: with fewer items sold than this there is nothing to compare. */
+    public const ENGINEERING_MIN_ITEMS = 4;
 
     /** @var Collection<int, Order>|null sold (not cancelled) orders of the range */
     private ?Collection $sold = null;
@@ -56,6 +60,69 @@ final class AdvancedReport
             'loyalty' => Entitlements::current()->allows('loyalty_stamps|loyalty_points') ? $this->loyalty() : null,
             'weeks' => $this->weeks(),
             'funnel' => $this->funnel(),
+            'engineering' => $this->engineering(),
+        ];
+    }
+
+    /**
+     * Menu engineering: every item sold in the range placed by how much it sells and what one portion leaves, with
+     * what to do about it. Popular = at least 70% of an equal share of the portions sold; profitable = one portion
+     * leaves at least the average over all portions sold. What a portion leaves is its average selling price less its
+     * recipe cost (inventory pack, items with a recipe); `costed` says whether any cost was counted, otherwise the
+     * price alone is compared. Needs ENGINEERING_MIN_ITEMS items sold to say anything.
+     *
+     * @return array{costed: bool, enough: bool, groups: array<string, list<array{id:int, name:string, qty:int, revenue:float, margin:float, cost:?float}>>}
+     */
+    public function engineering(): array
+    {
+        $orderIds = $this->sold()->pluck('id');
+        $sold = $orderIds->isEmpty() ? collect() : OrderItem::query()->whereIn('order_id', $orderIds)->whereNotNull('menu_item_id')
+            ->where('line_total', '>', 0)->selectRaw('menu_item_id, SUM(quantity) as qty, SUM(line_total) as revenue')->groupBy('menu_item_id')->get();
+        $names = MenuItem::query()->whereIn('id', $sold->pluck('menu_item_id'))->get(['id', 'name', 'name_en'])->keyBy('id');
+        $sold = $sold->filter(fn ($r) => $names->has($r->menu_item_id) && (int) $r->qty > 0)->values();
+        $costs = Entitlements::current()->allows('inventory')
+            ? RecipeLine::query()->whereIn('menu_item_id', $sold->pluck('menu_item_id'))->whereNull('item_option_id')->where('recipe_lines.takeaway_only', false)
+                ->join('ingredients', 'ingredients.id', '=', 'recipe_lines.ingredient_id')
+                ->selectRaw('recipe_lines.menu_item_id as item, SUM(recipe_lines.quantity * ingredients.cost_per_unit) as cost')
+                ->groupBy('recipe_lines.menu_item_id')->pluck('cost', 'item')->map(fn ($c) => round((float) $c, 2))
+            : collect();
+        $groups = ['star' => [], 'plowhorse' => [], 'puzzle' => [], 'dog' => []];
+        if ($sold->count() < self::ENGINEERING_MIN_ITEMS) {
+            return ['costed' => $costs->isNotEmpty(), 'enough' => false, 'groups' => $groups];
+        }
+        $rows = $sold->map(function ($r) use ($names, $costs) {
+            $qty = (int) $r->qty;
+            $cost = $costs->has($r->menu_item_id) ? (float) $costs[$r->menu_item_id] : null;
+
+            return [
+                'id' => (int) $r->menu_item_id, 'name' => tr($names[$r->menu_item_id]->name, $names[$r->menu_item_id]->name_en), 'qty' => $qty,
+                'revenue' => round((float) $r->revenue, 2), 'margin' => round((float) $r->revenue / $qty - (float) $cost, 2), 'cost' => $cost,
+            ];
+        });
+        $portions = $rows->sum('qty');
+        $popularFrom = 0.7 * $portions / $rows->count();
+        $averageMargin = $rows->sum(fn ($r) => $r['margin'] * $r['qty']) / $portions;
+        foreach ($rows->sortByDesc(fn ($r) => $r['margin'] * $r['qty']) as $row) {
+            $popular = $row['qty'] >= $popularFrom;
+            $profitable = $row['margin'] >= $averageMargin;
+            $groups[$popular ? ($profitable ? 'star' : 'plowhorse') : ($profitable ? 'puzzle' : 'dog')][] = $row;
+        }
+
+        return ['costed' => $costs->isNotEmpty(), 'enough' => true, 'groups' => $groups];
+    }
+
+    /**
+     * The four groups of menu engineering: key => [icon, name, what to do].
+     *
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function engineeringGroups(): array
+    {
+        return [
+            'star' => ['⭐', __('Stars'), __('Sell a lot and leave a lot. Keep them where guests see them first and never let them run out.')],
+            'plowhorse' => ['🐴', __('Workhorses'), __('Sell a lot but leave little. Raise the price a little, trim the cost, or pair them with a profitable extra.')],
+            'puzzle' => ['🧩', __('Hidden gems'), __('Leave a lot but sell little. Give them a better photo and place, a banner, or let the staff suggest them.')],
+            'dog' => ['💤', __('Slow items'), __('Sell little and leave little. Rework them, or take them off the menu.')],
         ];
     }
 

@@ -2,6 +2,7 @@
 
 use App\Billing\Lifecycle;
 use App\Models\CorporateBooking;
+use App\Models\GroupOrder;
 use App\Models\Order;
 use App\Models\PlatformAdmin;
 use App\Models\Tenant;
@@ -16,6 +17,7 @@ use App\Services\Loyalty\LoyaltyService;
 use App\Services\Loyalty\Packages;
 use App\Services\Marketing\Automations;
 use App\Services\Marketing\Campaigns;
+use App\Services\Marketing\SavedCarts;
 use App\Services\Orders\AutoCancel;
 use App\Services\Orders\OrderFlow;
 use App\Services\Orders\OrderService;
@@ -146,8 +148,10 @@ Schedule::command('model:prune')->dailyAt('04:20')->withoutOverlapping(60);
 // heartbeat read by eghub:doctor to confirm the cron line is installed
 Schedule::call(fn () => cache()->put('eghub:scheduler_at', now()->timestamp, now()->addDay()))->everyMinute()->name('scheduler-heartbeat');
 
-// Marketing automations (welcome / winback / birthday): every 15 minutes, per restaurant, inside each one's send window
+// Marketing automations (welcome / winback / birthday / cart left): every 15 minutes, per restaurant, inside each one's send window
 Artisan::command('eghub:automations', function (Automations $automations) {
+    SavedCarts::prune(); // carts left over a week ago, never ordered
+    GroupOrder::query()->withoutGlobalScopes()->where('created_at', '<', now()->subDays(2))->delete(); // group orders long over
     $this->info('automation messages sent: '.$automations->runAll());
 })->purpose('Send the due welcome, winback and birthday WhatsApp messages of every restaurant');
 Schedule::command('eghub:automations')->everyFifteenMinutes()->withoutOverlapping(10);

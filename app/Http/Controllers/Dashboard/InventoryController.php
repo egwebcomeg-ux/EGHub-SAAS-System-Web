@@ -12,6 +12,7 @@ use App\Models\PackagingRule;
 use App\Models\RecipeLine;
 use App\Models\StockMovement;
 use App\Services\Audit;
+use App\Services\Inventory\Forecast;
 use App\Services\Inventory\StockService;
 use App\Services\Inventory\VarianceReport;
 use App\Services\Menu\MenuCatalog;
@@ -223,6 +224,21 @@ class InventoryController extends Controller
             'branch' => $branch, 'branches' => self::branchChoices($request), 'rows' => $rows, 'totals' => VarianceReport::totals($rows),
             'from' => $from, 'to' => $to, 'kind' => $kind, 'kindTotals' => VarianceReport::totalsByKind($rows),
             'orderPackaging' => app(StockService::class)->orderPackagingCosts(),
+        ]);
+    }
+
+    /** What to get ready for a coming day (today to a week ahead, tomorrow by default): Inventory\Forecast. */
+    public function forecast(Request $request): View
+    {
+        $branch = self::currentBranch($request);
+        $today = CarbonImmutable::parse(local_today());
+        $choices = array_map(fn (int $ahead) => $today->addDays($ahead), range(0, 7));
+        $day = collect($choices)->first(fn (CarbonImmutable $c) => $c->toDateString() === $request->query('day')) ?? $choices[1];
+        $forecast = new Forecast($branch, $day);
+
+        return view('dashboard.inventory.forecast', [
+            'branch' => $branch, 'branches' => self::branchChoices($request), 'day' => $day, 'choices' => $choices,
+            'days' => $forecast->days(), 'items' => $forecast->items(), 'ingredients' => $forecast->ingredients(),
         ]);
     }
 

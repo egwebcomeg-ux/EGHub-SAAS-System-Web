@@ -153,6 +153,13 @@
     }
 }
 
+/* guest menu: a friend in a group order sends lines to the host, not an order (resources/js/menu.js toggles m-group-member) */
+.m-group-member [data-order-fields],
+.m-group-member [data-online],
+.m-group-member [data-way-ask],
+.m-group-member [data-way-switch],
+.m-group-member [data-bill] { display: none !important; }
+
 /* guest menu: an empty cart shows only "the cart is empty" (resources/js/menu.js toggles m-cart-empty) */
 .m-cart-empty [data-order-fields],
 .m-cart-empty [data-hall-tools],

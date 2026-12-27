@@ -95,6 +95,42 @@
     </section>
 </div>
 
+{{-- menu engineering: every item sold, by how much it sells and what a portion leaves (AdvancedReport::engineering) --}}
+@php
+    $eng = $x['engineering'];
+@endphp
+<section class="card mt-4" data-menu-engineering>
+    <h3 class="section-title">{{ __('Menu engineering') }}</h3>
+    <p class="muted mb-3">
+        {{ __('Every item you sold in this period, by how much it sells and what one portion leaves you, with what to do about each group.') }}
+        {{ $eng['costed'] ? __('What a portion leaves = its selling price less its recipe cost (items without a recipe count their price).') : __('No recipe costs yet, so items are compared by their price. Add recipes in the inventory to see real profit.') }}
+    </p>
+    @if ($eng['enough'])
+        <div class="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+            @foreach (\App\Services\Reports\AdvancedReport::engineeringGroups() as $key => [$icon, $title, $advice])
+                <div class="rounded-2xl border border-navy-100 p-3" data-engineering-group="{{ $key }}">
+                    <h4 class="font-extrabold">{{ $icon }} {{ $title }} <span class="badge bg-navy-100 text-navy-700">{{ count($eng['groups'][$key]) }}</span></h4>
+                    <p class="mt-1 text-xs text-navy-500">{{ $advice }}</p>
+                    <ul class="mt-2 space-y-1 text-sm">
+                        @forelse (array_slice($eng['groups'][$key], 0, 8) as $r)
+                            <li class="flex items-baseline justify-between gap-2">
+                                <span class="min-w-0 truncate font-semibold">{{ $r['name'] }}</span>
+                                <span class="shrink-0 text-xs text-navy-500" dir="ltr">{{ $r['qty'] }} × {{ money($r['margin']) }}</span>
+                            </li>
+                        @empty
+                            <li class="text-navy-400">—</li>
+                        @endforelse
+                        @if (count($eng['groups'][$key]) > 8)<li class="text-xs text-navy-500">+{{ count($eng['groups'][$key]) - 8 }}</li>@endif
+                    </ul>
+                </div>
+            @endforeach
+        </div>
+        <p class="mt-2 text-xs text-navy-500">{{ __('Next to each item: portions sold × what one portion leaves.') }}</p>
+    @else
+        <p class="py-4 text-center text-navy-500">{{ __('Not enough items sold in this period to compare them.') }}</p>
+    @endif
+</section>
+
 <div class="mt-4 grid gap-4 xl:grid-cols-3">
     {{-- (1) item performance: opened vs ordered --}}
     <section class="card overflow-x-auto xl:col-span-2" data-item-performance>

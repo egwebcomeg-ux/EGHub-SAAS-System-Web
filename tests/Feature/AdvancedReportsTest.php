@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Billing\Billing;
 use App\Models\Branch;
 use App\Models\Customer;
+use App\Models\Ingredient;
 use App\Models\MenuItem;
 use App\Models\MenuItemView;
 use App\Models\Order;
+use App\Models\RecipeLine;
 use App\Models\Tenant;
 use App\Notifications\WeeklyReport;
 use App\Services\Reports\AdvancedReport;
@@ -148,6 +150,35 @@ class AdvancedReportsTest extends TenantTestCase
 
         // a branch filter hides the comparison table
         $this->assertSame([], $this->actingAs($this->owner($a))->get($this->dashUrl('/reports?range=today&branch='.$second->id))->viewData('extra')['branches']);
+    }
+
+    public function test_menu_engineering_places_each_item_by_what_it_sells_and_what_a_portion_leaves(): void
+    {
+        $a = $this->restaurant('cafe-a', 'business');
+        app(Billing::class)->setAddon($a, 'inventory_pack', 1);
+        $now = local_at()->toDateTimeString();
+        [$star, $horse, $gem, $slow] = [$this->item($a, 'Star'), $this->item($a, 'Horse'), $this->item($a, 'Gem'), $this->item($a, 'Slow')];
+        $this->sale($a, 1000, $now, [], $star, 10);  // 100 a portion, sells a lot
+        $this->sale($a, 1000, $now, [], $horse, 10); // 100 a portion, sells a lot, costs 80 to make
+        $this->sale($a, 300, $now, [], $gem, 1);     // 300 a portion, sells little
+        $this->sale($a, 20, $now, [], $slow, 1);     // 20 a portion, sells little
+        $this->as($a, function () use ($horse) {
+            $beef = Ingredient::query()->create(['name' => 'Beef', 'unit' => 'g', 'cost_per_unit' => 0.8]);
+            RecipeLine::query()->create(['menu_item_id' => $horse->id, 'ingredient_id' => $beef->id, 'quantity' => 100]);
+        });
+
+        $x = $this->actingAs($this->owner($a))->get($this->dashUrl('/reports?range=today'))->assertOk()
+            ->assertSee('data-menu-engineering', false)->viewData('extra')['engineering'];
+        $this->assertTrue($x['enough']);
+        $this->assertTrue($x['costed']);
+        $this->assertSame(['star' => ['Star'], 'plowhorse' => ['Horse'], 'puzzle' => ['Gem'], 'dog' => ['Slow']],
+            array_map(fn (array $rows) => array_column($rows, 'name'), $x['groups']));
+        $this->assertSame([10, 20.0, 80.0], [$x['groups']['plowhorse'][0]['qty'], $x['groups']['plowhorse'][0]['margin'], $x['groups']['plowhorse'][0]['cost']]);
+
+        // too few items sold to compare
+        $b = $this->restaurant('cafe-b', 'business');
+        $this->sale($b, 100, $now, [], $this->item($b, 'Only'), 1);
+        $this->assertFalse($this->as($b, fn () => (new AdvancedReport(CarbonImmutable::parse(local_today()), CarbonImmutable::parse(local_today())))->engineering()['enough']));
     }
 
     public function test_a_restaurant_never_sees_another_restaurants_numbers(): void

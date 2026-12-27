@@ -7,6 +7,7 @@
         ['dash.inventory.suppliers', __('Suppliers')],
         ['dash.inventory.movements', __('Movements')],
         ['dash.inventory.variance', __('Variance')],
+        ['dash.inventory.forecast', __('Prep forecast')],
         ['dash.inventory.recipes', __('Recipes & cost')],
     ];
     $currentTab = request()->routeIs('dash.inventory.recipe') ? 'dash.inventory.recipes'
@@ -18,7 +19,7 @@
 ])
 @if (isset($branches, $branch) && $branches->count() > 1)
     <form class="mb-4 flex justify-end">
-        @foreach (request()->only(['from', 'to', 'kind']) as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
+        @foreach (request()->only(['from', 'to', 'kind', 'day']) as $key => $value)<input type="hidden" name="{{ $key }}" value="{{ $value }}">@endforeach
         <select name="branch" class="field min-h-9 w-auto py-0" onchange="this.form.submit()" aria-label="{{ __('Branch') }}">
             @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch->id)>{{ $b->name }}</option>@endforeach
         </select>

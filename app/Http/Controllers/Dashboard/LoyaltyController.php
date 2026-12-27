@@ -16,6 +16,7 @@ use App\Services\Entitlements;
 use App\Services\Loyalty\LoyaltyService;
 use App\Services\Loyalty\Membership;
 use App\Services\Loyalty\Packages;
+use App\Services\Marketing\Referrals;
 use App\Services\Marketing\WelcomeReward;
 use App\Services\Orders\ShiftService;
 use App\Services\Settings;
@@ -64,6 +65,25 @@ class LoyaltyController extends Controller
         Audit::record('loyalty.welcome_reward', $data['type'], ['value' => (float) $data['value'], 'enabled' => $request->boolean('enabled')]);
 
         return redirect()->to(route('dash.rewards').'#welcome')->with('ok', __('Saved.'));
+    }
+
+    /** «اعزم صاحبك»: on/off, the kind of gift and its value; the hidden invite coupon follows (Referrals::sync). */
+    public function referral(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'referral_type' => ['required', Rule::in(Referrals::TYPES)],
+            'referral_value' => ['required', 'numeric', 'min:1', $request->input('referral_type') === 'percent' ? 'max:100' : 'max:100000'],
+        ]);
+        Settings::put([
+            'referral_enabled' => $request->boolean('referral_enabled') ? '1' : '0',
+            'referral_type' => $data['referral_type'],
+            'referral_value' => (string) round((float) $data['referral_value'], 2),
+        ]);
+        Settings::flush();
+        Referrals::sync();
+        Audit::record('loyalty.referral', $data['referral_type'], ['value' => (float) $data['referral_value'], 'enabled' => $request->boolean('referral_enabled')]);
+
+        return redirect()->to(route('dash.rewards').'#referral')->with('ok', __('Saved.'));
     }
 
     public function update(Request $request): RedirectResponse

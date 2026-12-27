@@ -82,6 +82,29 @@
             <a href="{{ $selfWhatsapp }}" target="_blank" rel="noopener noreferrer" class="mt-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#25D366] font-bold text-white" data-account-whatsapp>{{ __('Send it to myself on WhatsApp') }}</a>
         </section>
 
+        @if ($invite)
+            {{-- «اعزم صاحبك» (App\Services\Marketing\Referrals): the guest's own menu link, the gift, and their vouchers from friends --}}
+            <section class="card" data-account-invite>
+                <h2 class="section-title">🎁 {{ __('Invite a friend') }}</h2>
+                <p class="mt-1 text-sm m-muted">{{ __('Send your link to a friend: they get :gift on their first online order, and you get the same on your next order once theirs is done.', ['gift' => $invite['gift']]) }}</p>
+                <div class="mt-3 flex gap-2">
+                    <input class="field min-w-0 flex-1 text-sm" value="{{ $invite['link'] }}" readonly dir="ltr" aria-label="{{ __('Your invite link') }}" data-invite-link>
+                    <button type="button" class="btn-ghost min-h-11 shrink-0 border px-3" data-copy="{{ $invite['link'] }}" data-copied="{{ __('Copied ✓') }}">{{ __('Copy') }}</button>
+                </div>
+                <a href="https://wa.me/?text={{ rawurlencode(__('Order from :place with my link and get :gift on your first order: :url', ['place' => $brand, 'gift' => $invite['gift'], 'url' => $invite['link']])) }}"
+                    target="_blank" rel="noopener noreferrer" class="mt-2 flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#25D366] font-bold text-white" data-invite-whatsapp>{{ __('Send it to a friend on WhatsApp') }}</a>
+                @if ($invite['friends'])
+                    <p class="mt-3 text-sm font-bold" data-invite-friends>{{ __('Friends who ordered with your link: :count', ['count' => $invite['friends']]) }}</p>
+                @endif
+                @foreach ($invite['vouchers'] as $voucher)
+                    <div class="mt-2 flex items-center justify-between gap-2 rounded-2xl m-surface-2 p-3 text-sm" data-invite-voucher>
+                        <span class="font-bold">{{ $voucher['label'] }}@if ($voucher['until']) <span class="font-normal m-muted">· {{ __('until :date', ['date' => $voucher['until']]) }}</span>@endif</span>
+                        <span class="font-mono font-black" dir="ltr">{{ $voucher['code'] }}</span>
+                    </div>
+                @endforeach
+            </section>
+        @endif
+
         @if ($card || $wallet !== null)
             <section class="card" data-account-loyalty>
                 <h2 class="section-title">{{ __('Points and balance') }}</h2>

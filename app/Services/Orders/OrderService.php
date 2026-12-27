@@ -22,6 +22,8 @@ use App\Services\Inventory\StockService;
 use App\Services\Loyalty\LoyaltyService;
 use App\Services\Loyalty\Membership;
 use App\Services\Marketing\MetaConversions;
+use App\Services\Marketing\Referrals;
+use App\Services\Marketing\SavedCarts;
 use App\Services\Marketing\WelcomeReward;
 use App\Services\Menu\MenuCatalog;
 use App\Services\Notify\GuestNotifier;
@@ -93,9 +95,21 @@ final class OrderService
         // A guest's coupon code (campaigns, loyalty vouchers): validated now, counted inside the transaction below.
         $coupon = null;
         $couponOff = 0.0;
+        $referredBy = null;
         if (trim((string) ($data['coupon'] ?? '')) !== '') {
             [$coupon, $couponOff] = app(Coupons::class)->check((string) $data['coupon'], $subtotal - $discount, normalize_phone((string) ($data['customer_phone'] ?? '')), $lines);
             $discount = round($discount + $couponOff, 2);
+        } elseif (($data['source'] ?? '') === 'online' && ($invited = Referrals::coupon())
+            && ($inviter = Referrals::inviter($data['invite'] ?? null, normalize_phone((string) ($data['customer_phone'] ?? ''))))) {
+            // «اعزم صاحبك»: a friend's invite link takes the gift off a new mobile's first online order (no code typed)
+            try {
+                [$coupon, $couponOff] = app(Coupons::class)->check($invited->code, $subtotal - $discount, normalize_phone((string) ($data['customer_phone'] ?? '')), $lines);
+                $discount = round($discount + $couponOff, 2);
+                $referredBy = $inviter->id;
+            } catch (OrderException) {
+                $coupon = null;
+                $couponOff = 0.0;
+            }
         } elseif (($data['source'] ?? '') === 'online' && ($welcome = WelcomeReward::coupon())) {
             // «سجّل وخد …»: the welcome gift comes off a mobile's first online order by itself (no code typed)
             try {
@@ -159,7 +173,7 @@ final class OrderService
 
         for ($attempt = 1; ; $attempt++) {
             try {
-                return DB::transaction(function () use ($data, $branch, $table, $by, $lines, $subtotal, $discount, $service, $tax, $type, $phone, $uuid, $zone, $deliveryFee, $coupon, $couponOff, $tier, $memberOff, $goalOff, $goalReward) {
+                return DB::transaction(function () use ($data, $branch, $table, $by, $lines, $subtotal, $discount, $service, $tax, $type, $phone, $uuid, $zone, $deliveryFee, $coupon, $couponOff, $tier, $memberOff, $goalOff, $goalReward, $referredBy) {
                     if ($coupon) {
                         app(Coupons::class)->redeem($coupon);
                     }
@@ -184,6 +198,7 @@ final class OrderService
                         'terminal_id' => $data['terminal_id'] ?? null,
                         'guest_email' => $data['guest_email'] ?? null,
                         'campaign_recipient_id' => $data['campaign_recipient_id'] ?? null,
+                        'referred_by_customer_id' => $referredBy,
                     ]);
                     // an email typed with the order: kept as unproven until the guest uses an emailed link
                     if ($customer && ($data['guest_email'] ?? null) && $customer->email !== $data['guest_email']) {
@@ -197,6 +212,7 @@ final class OrderService
                     }
                     OrderStatusHistory::query()->create(['order_id' => $order->id, 'to_status' => 'new', 'user_id' => $by?->id]);
                     app(StockService::class)->deductForOrder($order); // inventory pack only
+                    SavedCarts::ordered($order); // the cart they had left on the menu is an order now
                     DB::afterCommit(fn () => app(GuestNotifier::class)->orderPlaced($order)); // WhatsApp "we got your order"
                     DB::afterCommit(fn () => app(StaffPush::class)->orderPlaced($order)); // the staff's phones (EgHub apps)
                     DB::afterCommit(fn () => MetaConversions::orderPlaced($order, request())); // the restaurant's Meta pixel, from the server

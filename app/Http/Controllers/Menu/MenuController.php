@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\Category;
 use App\Models\DeliveryZone;
 use App\Models\DiningTable;
+use App\Models\GroupOrder;
 use App\Models\MenuItem;
 use App\Models\MenuVisit;
 use App\Models\Order;
@@ -19,6 +20,7 @@ use App\Services\Geocoding\AddressLookup;
 use App\Services\Geocoding\MapProvider;
 use App\Services\ItemVideo;
 use App\Services\Loyalty\LoyaltyService;
+use App\Services\Marketing\Referrals;
 use App\Services\Marketing\WelcomeReward;
 use App\Services\Menu\BestSellers;
 use App\Services\Menu\MenuCatalog;
@@ -276,6 +278,18 @@ class MenuController extends Controller
                 'couponUrl' => route('menu.coupon'),
                 'viewUrl' => route('menu.item.view', ['item' => 0]),
                 'funnelUrl' => route('menu.funnel', ['event' => 'xxx']),
+                // group orders: a guest shares a link, friends send their lines, one order is sent (GroupOrderController)
+                'group' => $online !== null && GroupOrder::enabled() ? [
+                    'start' => route('menu.group.start'), 'show' => route('menu.group.show', ['token' => str_repeat('0', 24)]),
+                    'join' => route('menu.group.join', ['token' => str_repeat('0', 24)]), 'taken' => route('menu.group.taken', ['token' => str_repeat('0', 24)]),
+                    'close' => route('menu.group.close', ['token' => str_repeat('0', 24)]),
+                ] : null,
+                // «اعزم صاحبك»: what a friend's invite link (?invite=) says when it is opened (null when off)
+                'inviteGift' => $online !== null && Referrals::enabled()
+                    ? __('A friend invited you: :gift comes off your first online order by itself.', ['gift' => Referrals::label()]) : null,
+                // the remembered guest's cart is kept as it changes (a reminder if they leave it); a reminder's link puts it back
+                'cartUrl' => $accountGuest ? route('menu.cart') : null,
+                'cartLinesUrl' => route('menu.cart.show', ['token' => str_repeat('0', 24)]),
                 'service' => (float) $settings['service_percent'],
                 'tax' => (float) $settings['tax_percent'],
                 // the bilingual menu (setting menu_bilingual): the language of the second names (nameAlt) of the sheet

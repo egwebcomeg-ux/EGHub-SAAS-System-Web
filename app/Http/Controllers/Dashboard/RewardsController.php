@@ -34,7 +34,7 @@ use Illuminate\View\View;
 class RewardsController extends Controller
 {
     /** Section key => its anchor on the page, in page order. The old setup pages redirect to theirs. */
-    public const SECTIONS = ['program', 'welcome', 'cashback', 'tiers', 'packages', 'wallet'];
+    public const SECTIONS = ['program', 'welcome', 'referral', 'cashback', 'tiers', 'packages', 'wallet'];
 
     public function index(Request $request, Automations $automations): View
     {
@@ -59,7 +59,7 @@ class RewardsController extends Controller
     /**
      * Which sections this user sees: the plan feature and the permission of each.
      *
-     * @return array{program: bool, welcome: bool, cashback: bool, tiers: bool, packages: bool, wallet: bool}
+     * @return array{program: bool, welcome: bool, referral: bool, cashback: bool, tiers: bool, packages: bool, wallet: bool}
      */
     public static function sections(User $user): array
     {
@@ -70,6 +70,7 @@ class RewardsController extends Controller
         return [
             'program' => $manages && $rights->allows('loyalty_stamps'),
             'welcome' => $welcome['gift'] || $welcome['automation'],
+            'referral' => $welcome['gift'] && $rights->allows('customers'),
             'cashback' => $manages && $rights->allows('cashback'),
             'tiers' => $manages && $rights->allows('membership'),
             'packages' => $manages && $rights->allows('prepaid_packages'),

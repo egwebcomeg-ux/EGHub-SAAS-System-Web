@@ -897,6 +897,34 @@
             </div>
         @endif
         <ul class="m-divide divide-y" data-cart-lines></ul>
+        @if ($data['group'] ?? null)
+            {{-- group order (resources/js/menu.js): the guest who starts it shares the link and takes friends' lines into
+                 this cart; a friend who opened the link sends their lines instead of an order --}}
+            <div class="m-surface-2 m-border mt-3 hidden rounded-2xl border p-3 text-sm" data-group-box>
+                <button type="button" class="m-primary-text min-h-11 w-full text-start font-bold" data-group-start>👥 {{ __('Ordering with friends? Collect everyone’s order in one cart') }}</button>
+                <div class="hidden space-y-2" data-group-host>
+                    <p class="font-extrabold">👥 {{ __('Group order') }}</p>
+                    <p class="m-muted text-xs">{{ __('Send this link to your friends. Each one picks what they want and sends it to you; you add it to your cart and send one order.') }}</p>
+                    <div class="flex gap-2">
+                        <input class="field min-w-0 flex-1 text-xs" readonly dir="ltr" aria-label="{{ __('Group order link') }}" data-group-link>
+                        <button type="button" class="m-border min-h-11 shrink-0 rounded-xl border px-3 font-bold" data-group-copy data-copied="{{ __('Copied ✓') }}">{{ __('Copy') }}</button>
+                    </div>
+                    <a href="#" target="_blank" rel="noopener noreferrer" class="flex min-h-11 items-center justify-center rounded-xl bg-[#25D366] font-bold text-white" data-group-whatsapp>{{ __('Send it on WhatsApp') }}</a>
+                    <ul class="space-y-1" data-group-members></ul>
+                    <button type="button" class="m-primary hidden min-h-11 w-full rounded-xl font-bold" data-group-take>{{ __('Add their orders to my cart') }}</button>
+                    <button type="button" class="m-muted min-h-11 w-full text-xs underline" data-group-leave>{{ __('End the group order') }}</button>
+                </div>
+                <div class="hidden space-y-2" data-group-member>
+                    <p class="font-extrabold" data-group-title></p>
+                    <p class="m-muted text-xs">{{ __('Pick what you want, then send it. Your friend sends the order and pays; you do not need to fill anything else.') }}</p>
+                    <input class="field" maxlength="60" autocomplete="given-name" placeholder="{{ __('Your name') }}" aria-label="{{ __('Your name') }}" data-group-name>
+                    <p class="hidden rounded-xl bg-red-50 p-2 text-red-700" data-group-error></p>
+                    <button type="button" class="m-primary min-h-12 w-full rounded-xl text-base font-bold" data-group-send>{{ __('Send my order to the group') }}</button>
+                    <p class="hidden rounded-xl bg-emerald-50 p-2 font-bold text-emerald-800" data-group-sent>✓ {{ __('Sent. You can change it and send again until your friend takes it.') }}</p>
+                    <button type="button" class="m-muted min-h-11 w-full text-xs underline" data-group-leave>{{ __('Order on my own instead') }}</button>
+                </div>
+            </div>
+        @endif
         {{-- the bill: subtotal, delivery fee, discounts, total, the expected time and how to reach the place --}}
         <div class="m-bill mt-3 rounded-2xl p-3 text-sm" data-bill>
             <div class="space-y-1" data-cart-summary></div>
@@ -1319,6 +1347,11 @@
         'etaPickup' => __('Ready for pickup in about :n minutes', ['n' => '__N__']), 'etaDelivery' => __('At your door in about :n minutes', ['n' => '__N__']),
         'offersSaved' => __('You save :amount with the offers', ['amount' => '__A__']),
         'reordered' => __('Added :n item(s) from your order', ['n' => '__N__']),
+        'groupWith' => __('You are ordering with :name', ['name' => '__N__']), 'groupFriend' => __('a friend'),
+        'groupShare' => __('Order with me from :place: pick what you want and send it to me :url', ['place' => $brand ?? tenant()->name, 'url' => '__U__']),
+        'groupNobody' => __('Nobody sent an order yet.'), 'groupTaken' => __('in your cart ✓'), 'groupItems' => __(':n item(s)', ['n' => '__N__']),
+        'groupAdded' => __('Added the orders of :n friend(s) to your cart', ['n' => '__N__']), 'groupNameFirst' => __('Write your name first.'),
+        'groupEmpty' => __('Add something to your cart first.'), 'groupClosed' => __('This group order is closed.'),
         'helloName' => __('Hi :name 👋', ['name' => '__N__']), 'hello' => __('Welcome back 👋'),
         'lastOrderTitle' => __('Your last order · #:number · :date', ['number' => '__N__', 'date' => '__D__']),
         'notAvailableNow' => __('Not available now: :items', ['items' => '__N__']),

@@ -6,6 +6,7 @@ use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\MenuItem;
 use App\Models\Order;
+use App\Services\Marketing\Referrals;
 use App\Services\Marketing\WelcomeReward;
 
 /**
@@ -36,6 +37,10 @@ final class Coupons
         // the welcome gift (App\Services\Marketing\WelcomeReward): a mobile's first online order only
         if ($coupon->source === WelcomeReward::SOURCE && (! WelcomeReward::enabled() || ! WelcomeReward::firstOnlineOrder($phone))) {
             throw new OrderException($phone ? __('The welcome gift is for the first online order only.') : __('Enter your mobile number to use this coupon.'));
+        }
+        // a friend's invite (App\Services\Marketing\Referrals): a mobile's first online order only
+        if ($coupon->source === Referrals::SOURCE && (! Referrals::enabled() || ! WelcomeReward::firstOnlineOrder($phone))) {
+            throw new OrderException($phone ? __('A friend\'s invite is for the first online order only.') : __('Enter your mobile number to use this coupon.'));
         }
         if ($coupon->max_uses !== null && $coupon->uses >= $coupon->max_uses) {
             throw new OrderException(__('This coupon was already fully used.'));

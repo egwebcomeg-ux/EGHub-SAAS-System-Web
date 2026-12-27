@@ -87,7 +87,21 @@ if (dataEl) {
         const ids = item.groups.flatMap((g) => g.options.map((o) => o.id));
         return l.option_ids.every((id) => ids.includes(id));
     });
-    const save = () => { try { localStorage.setItem(storeKey, JSON.stringify(cart)); } catch {} };
+    // a guest this phone remembers, ordering online (not at a scanned table): the cart is also kept by the restaurant
+    // as it changes, so a cart left without ordering can be reminded (M.cartUrl is only set for a remembered guest)
+    let cartSyncTimer = null;
+    const syncCart = () => {
+        if (!M.cartUrl || !O || H.table) return;
+        clearTimeout(cartSyncTimer);
+        cartSyncTimer = setTimeout(() => {
+            fetch(M.cartUrl, {
+                method: 'POST', keepalive: true, credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+                body: JSON.stringify({ branch_id: M.branch || null, items: cart.map((l) => ({ item_id: l.item_id, option_ids: l.option_ids, qty: l.qty, notes: l.notes })) }),
+            }).catch(() => {});
+        }, 2000);
+    };
+    const save = () => { try { localStorage.setItem(storeKey, JSON.stringify(cart)); } catch {} syncCart(); };
 
     const unitPrice = (item, optionIds) =>
         item.price + item.groups.flatMap((g) => g.options).filter((o) => optionIds.includes(o.id)).reduce((s, o) => s + o.price, 0);
@@ -1484,6 +1498,25 @@ if (dataEl) {
         } catch { return null; }
     }
 
+    // ---- a friend's invite link (?invite=): kept 30 days on this phone and sent with the first order ----
+    const inviteKey = `eghub.invite.${M.tenant}`;
+    try {
+        const here = new URL(location.href);
+        const invite = here.searchParams.get('invite');
+        if (invite && /^[a-f0-9]{10}$/.test(invite)) {
+            localStorage.setItem(inviteKey, JSON.stringify({ invite, at: Date.now() }));
+            here.searchParams.delete('invite');
+            history.replaceState(history.state, '', here.toString());
+            if (M.inviteGift) setTimeout(() => toast(M.inviteGift), 600);
+        }
+    } catch {}
+    function inviteCode() {
+        try {
+            const saved = JSON.parse(localStorage.getItem(inviteKey) || 'null');
+            return saved && Date.now() - (saved.at || 0) < 30 * 86400000 ? saved.invite : null;
+        } catch { return null; }
+    }
+
     // ---- send order (a scanned table, or online pickup / delivery) ----
     // a coupon from a campaign link (?coupon=CODE) is kept for this visit and filled in the cart
     try {
@@ -1546,6 +1579,7 @@ if (dataEl) {
                     customer_phone: $('[data-customer-phone]').value.trim(),
                     customer_email: $('[data-customer-email]')?.value.trim() || null,
                     ref: campaignRef(),
+                    invite: inviteCode(),
                     notes: $('[data-order-notes]').value.trim(),
                     coupon: $('[data-coupon]')?.value.trim() || null,
                     pay_wallet: !!$('[data-pay-wallet]')?.checked,
@@ -1568,6 +1602,8 @@ if (dataEl) {
             rememberLastOrder();
             rememberGuest();
             try { localStorage.removeItem(refKey); } catch {}
+            try { localStorage.removeItem(inviteKey); } catch {}
+            closeGroup();
             try { localStorage.removeItem(sendKey); } catch {}
             clientUuid = null;
             try { sessionStorage.removeItem(funnelKey); } catch {} // a next order in this tab is a new way to count
@@ -1779,6 +1815,169 @@ if (dataEl) {
             history.replaceState(history.state, '', url.toString());
         } catch {}
         if (added) { renderCart(); cartSheet.showModal(); }
+    }
+    // the "you left your order" message's link (?cart=…): the cart opens; on a phone whose cart is empty the lines
+    // the restaurant kept come back first
+    const leftCart = new URLSearchParams(location.search).get('cart') || '';
+    if (/^[a-f0-9]{24}$/.test(leftCart) && M.cartLinesUrl && quickOn()) {
+        try {
+            const url = new URL(location.href);
+            url.searchParams.delete('cart');
+            history.replaceState(history.state, '', url.toString());
+        } catch {}
+        const openCart = () => { renderCart(); cartSheet.showModal(); };
+        if (cart.length) {
+            openCart();
+        } else {
+            fetch(M.cartLinesUrl.replace(/0{24}$/, leftCart), { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' })
+                .then((r) => (r.ok ? r.json() : null))
+                .then((d) => { if (d?.lines?.length && putBack(d.lines)) openCart(); })
+                .catch(() => {});
+        }
+    }
+
+    // ---- group order: one guest shares a link, each friend sends their lines, the first takes them into their cart
+    // and sends one order through the normal checkout (the server prices it; only ids, options and notes travel) ----
+    const groupBox = $('[data-group-box]');
+    let closeGroup = () => {};
+    if (groupBox && M.group) {
+        const stateKey = `eghub.group.${M.tenant}`;
+        const at = (tpl, token) => tpl.replace(/0{24}/, token);
+        const send = (url, body, keepalive = false) => fetch(url, {
+            method: 'POST', credentials: 'same-origin', keepalive,
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '' },
+            body: JSON.stringify(body),
+        });
+        const randomKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+        let memberKey = null;
+        try { memberKey = localStorage.getItem('eghub.groupMember'); } catch {}
+        if (!/^[a-f0-9]{32}$/.test(memberKey || '')) {
+            memberKey = randomKey();
+            try { localStorage.setItem('eghub.groupMember', memberKey); } catch {}
+        }
+        // { token, role: host | member, hostKey, host, sent, at }
+        let group = null;
+        try { group = JSON.parse(localStorage.getItem(stateKey) || 'null'); } catch {}
+        if (group && Date.now() - (group.at || 0) > 6 * 3600000) group = null;
+        const keep = () => { try { group ? localStorage.setItem(stateKey, JSON.stringify(group)) : localStorage.removeItem(stateKey); } catch {} };
+        const linked = new URLSearchParams(location.search).get('group') || '';
+        if (/^[a-f0-9]{24}$/.test(linked)) {
+            try {
+                const url = new URL(location.href);
+                url.searchParams.delete('group');
+                history.replaceState(history.state, '', url.toString());
+            } catch {}
+            if (!group || group.token !== linked) { group = { token: linked, role: 'member', at: Date.now() }; keep(); }
+        }
+        let members = [];
+        const hostBox = $('[data-group-host]', groupBox);
+        const memberBox = $('[data-group-member]', groupBox);
+        const linesTotal = (lines) => lines.reduce((s, l) => (M.items[l.item_id] ? s + unitPrice(M.items[l.item_id], l.option_ids || []) * l.qty : s), 0);
+        const renderGroup = () => {
+            const online = mode === 'online' || (!wayPicked && !H.table);
+            groupBox.classList.toggle('hidden', !online && !group);
+            $('[data-group-start]', groupBox).classList.toggle('hidden', !!group);
+            hostBox.classList.toggle('hidden', group?.role !== 'host');
+            memberBox.classList.toggle('hidden', group?.role !== 'member');
+            cartSheet.classList.toggle('m-group-member', group?.role === 'member');
+            if (group?.role === 'host') {
+                const link = new URL(location.href);
+                link.search = '';
+                link.hash = '';
+                link.searchParams.set('group', group.token);
+                $('[data-group-link]', hostBox).value = link.toString();
+                $('[data-group-copy]', hostBox).dataset.link = link.toString();
+                $('[data-group-whatsapp]', hostBox).href = `https://wa.me/?text=${encodeURIComponent(T.groupShare.replace('__U__', link.toString()))}`;
+                $('[data-group-members]', hostBox).innerHTML = members.length ? members.map((m) => `
+                    <li class="flex items-baseline justify-between gap-2"><span class="min-w-0 truncate font-bold">${esc(m.name)}</span>
+                    <span class="m-muted shrink-0 text-xs">${esc(T.groupItems.replace('__N__', m.lines.reduce((n, l) => n + l.qty, 0)))}${hidePrices() ? '' : ` · ${esc(fmt(linesTotal(m.lines)))}`}${m.taken ? ` · ${esc(T.groupTaken)}` : ''}</span></li>`).join('')
+                    : `<li class="m-muted">${esc(T.groupNobody)}</li>`;
+                $('[data-group-take]', hostBox).classList.toggle('hidden', !members.some((m) => !m.taken));
+            }
+            if (group?.role === 'member') {
+                $('[data-group-title]', memberBox).textContent = `👥 ${T.groupWith.replace('__N__', group.host || T.groupFriend)}`;
+                $('[data-group-sent]', memberBox).classList.toggle('hidden', !group.sent);
+            }
+        };
+        const groupError = (text) => {
+            const box = $('[data-group-error]', memberBox);
+            box.textContent = text || '';
+            box.classList.toggle('hidden', !text);
+        };
+        const refreshGroup = async () => {
+            if (!group) return;
+            try {
+                const url = new URL(at(M.group.show, group.token), location.href);
+                if (group.role === 'host') url.searchParams.set('key', group.hostKey);
+                const res = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' });
+                if (res.status === 404) { group = null; keep(); renderGroup(); return; }
+                if (!res.ok) return;
+                const d = await res.json();
+                if (!d.open) { group = null; keep(); if (cartSheet.open) toast(T.groupClosed); renderGroup(); return; }
+                members = d.members || [];
+                if (group.role === 'member' && d.host !== group.host) { group.host = d.host; keep(); }
+                renderGroup();
+            } catch {}
+        };
+        $('[data-group-start]', groupBox).addEventListener('click', async () => {
+            try {
+                const res = await send(M.group.start, { name: ($('[data-customer-name]')?.value || M.account?.name || '').trim().slice(0, 60) });
+                if (!res.ok) return;
+                const d = await res.json();
+                group = { token: d.token, role: 'host', hostKey: d.host_key, at: Date.now() };
+                members = [];
+                keep();
+                renderGroup();
+            } catch {}
+        });
+        $('[data-group-copy]', groupBox).addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
+            try { await navigator.clipboard.writeText(btn.dataset.link); btn.textContent = btn.dataset.copied; } catch { $('[data-group-link]', hostBox).select(); }
+        });
+        $('[data-group-take]', hostBox).addEventListener('click', async () => {
+            const fresh = members.filter((m) => !m.taken);
+            if (!fresh.length) return;
+            // each friend's lines carry their name to the kitchen and the bag
+            fresh.forEach((m) => putBack(m.lines.map((l) => ({ ...l, notes: `👤 ${m.name}${l.notes ? `: ${l.notes}` : ''}`.slice(0, 200) }))));
+            toast(T.groupAdded.replace('__N__', fresh.length));
+            fresh.forEach((m) => { m.taken = true; });
+            renderCart();
+            renderGroup();
+            try { await send(at(M.group.taken, group.token), { key: group.hostKey, ids: fresh.map((m) => m.id) }); } catch {}
+        });
+        $('[data-group-send]', memberBox).addEventListener('click', async () => {
+            const name = $('[data-group-name]', memberBox).value.trim();
+            if (!name) { groupError(T.groupNameFirst); return; }
+            if (!cart.length) { groupError(T.groupEmpty); return; }
+            groupError('');
+            try {
+                const res = await send(at(M.group.join, group.token), { key: memberKey, name, items: cart.map((l) => ({ item_id: l.item_id, option_ids: l.option_ids, qty: l.qty, notes: l.notes })) });
+                const d = await res.json().catch(() => ({}));
+                if (!res.ok) { groupError(d.message || (d.errors ? Object.values(d.errors)[0][0] : String(res.status))); return; }
+                group.sent = true;
+                keep();
+                renderGroup();
+            } catch (err) { groupError(err.message); }
+        });
+        groupBox.querySelectorAll('[data-group-leave]').forEach((b) => b.addEventListener('click', () => {
+            if (group?.role === 'host') send(at(M.group.close, group.token), { key: group.hostKey }).catch(() => {});
+            group = null;
+            members = [];
+            keep();
+            renderGroup();
+        }));
+        // the host's order went out: the group takes no more lines
+        closeGroup = () => {
+            if (group?.role === 'host') send(at(M.group.close, group.token), { key: group.hostKey }, true).catch(() => {});
+            group = null;
+            keep();
+        };
+        $('[data-open-cart]').addEventListener('click', () => { renderGroup(); refreshGroup(); });
+        setInterval(() => { if (cartSheet.open && group?.role === 'host') refreshGroup(); }, 10000);
+        renderGroup();
+        refreshGroup();
+        // a friend who opened the link sees where they are: the cart opens once something is in it
+        if (group?.role === 'member' && linked) setTimeout(() => toast(`👥 ${T.groupWith.replace('__N__', group.host || T.groupFriend)}`), 800);
     }
 
     // ---- call the waiter / ask for the bill (scanned table): the 🛎 sheet, the hall list and the waiter view ----

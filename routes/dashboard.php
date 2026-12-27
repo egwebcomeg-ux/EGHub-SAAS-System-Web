@@ -86,6 +86,7 @@ use App\Http\Controllers\Dashboard\TwoFactorController;
 use App\Http\Controllers\Dashboard\UsersController;
 use App\Http\Controllers\Dashboard\VoucherRedeemController;
 use App\Http\Controllers\Dashboard\VouchersController;
+use App\Http\Controllers\Dashboard\WaitlistController;
 use App\Http\Controllers\Dashboard\WalletController;
 use App\Http\Controllers\Dashboard\WelcomeKitController;
 use App\Http\Controllers\Dashboard\WhatsAppNumberController;
@@ -422,6 +423,7 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         Route::post('/loyalty/restart', [LoyaltyController::class, 'restart'])->name('loyalty.restart');
         // «سجّل وخد …»: the gift on a guest's first online order (App\Services\Marketing\WelcomeReward)
         Route::post('/loyalty/welcome', [LoyaltyController::class, 'welcome'])->name('loyalty.welcome');
+        Route::post('/loyalty/referral', [LoyaltyController::class, 'referral'])->name('loyalty.referral');
         // discount vouchers of the loyalty card: single, held by a guest, printed batches
         Route::get('/loyalty/vouchers', [VouchersController::class, 'index'])->name('vouchers');
         Route::post('/loyalty/vouchers', [VouchersController::class, 'store'])->name('vouchers.store');
@@ -640,6 +642,7 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         Route::post('/inventory/packaging-rules', [InventoryController::class, 'storePackagingRule'])->name('inventory.packaging.store');
         Route::post('/inventory/packaging-rules/{rule}/delete', [InventoryController::class, 'destroyPackagingRule'])->whereNumber('rule')->name('inventory.packaging.destroy');
         Route::get('/inventory/variance', [InventoryController::class, 'variance'])->name('inventory.variance');
+        Route::get('/inventory/forecast', [InventoryController::class, 'forecast'])->name('inventory.forecast');
         // stock counts: staff fill a sheet in; a manager posts it (checked in the controller)
         Route::get('/inventory/counts', [StockCountsController::class, 'index'])->name('inventory.counts');
         Route::post('/inventory/counts', [StockCountsController::class, 'store'])->name('inventory.counts.store');
@@ -791,6 +794,11 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         Route::post('/reservations', [ReservationsController::class, 'store'])->name('reservations.store');
         Route::post('/reservations/settings', [ReservationsController::class, 'settings'])->name('reservations.settings');
         Route::post('/reservations/{reservation}/status', [ReservationsController::class, 'transition'])->name('reservations.status');
+        // the waiting list at the door (App\Services\Reservations\Waitlist)
+        Route::get('/waitlist', [WaitlistController::class, 'index'])->name('waitlist');
+        Route::post('/waitlist', [WaitlistController::class, 'store'])->name('waitlist.store');
+        Route::post('/waitlist/settings', [WaitlistController::class, 'settings'])->name('waitlist.settings');
+        Route::post('/waitlist/{entry}/status', [WaitlistController::class, 'transition'])->name('waitlist.status');
     });
 
     // ---- Order & menu operations ----

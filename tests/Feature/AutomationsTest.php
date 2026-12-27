@@ -205,8 +205,8 @@ class AutomationsTest extends TenantTestCase
         app(Credits::class)->add($a, 10, 'adjustment');
 
         $this->actingAs($owner)->get($this->dashUrl('/campaigns?tab=automations'))->assertOk()
-            ->assertSee('الأتمتة')->assertSee('ترحيب بعد أول طلب')->assertSee('وحشتنا')->assertSee('عيد ميلاد');
-        $this->assertCount(3, $this->as($a, fn () => CampaignAutomation::query()->get()));
+            ->assertSee('الأتمتة')->assertSee('ترحيب بعد أول طلب')->assertSee('وحشتنا')->assertSee('عيد ميلاد')->assertSee('طلب متسابش في السلة');
+        $this->assertCount(4, $this->as($a, fn () => CampaignAutomation::query()->get()));
 
         $this->actingAs($owner)->post($this->dashUrl('/campaigns/automations/winback'), [
             'message' => 'We miss you {name}! {coupon} {link}', 'days' => 45, 'send_from' => 12, 'send_to' => 20, 'is_enabled' => 1,

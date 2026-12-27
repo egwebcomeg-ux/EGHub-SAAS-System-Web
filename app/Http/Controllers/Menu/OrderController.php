@@ -118,6 +118,8 @@ class OrderController extends Controller
             'customer_email' => 'nullable|string|email:rfc|max:190',
             // the personal link of a manual campaign the guest came from (App\Services\Customers\Outreach)
             'ref' => 'nullable|string|max:12',
+            // the invite link of a guest the friend came from (App\Services\Marketing\Referrals)
+            'invite' => 'nullable|string|max:12',
             'coupon' => 'nullable|string|max:30',
             // online ordering (no table)
             'type' => ['nullable', Rule::in(['takeaway', 'delivery'])],

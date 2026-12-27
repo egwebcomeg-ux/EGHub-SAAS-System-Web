@@ -9,8 +9,9 @@
         'welcome' => __('Sent once, after a guest\'s first counted order (within two days of it).'),
         'winback' => __('Sent when a guest has not visited for the days below; at most once every 90 days.'),
         'birthday' => __('Sent on the guest\'s birthday to guests whose birthday you saved; once a year.'),
+        'cart' => __('Sent to a guest this phone remembers who filled the cart and left without ordering: an hour later, with a link that puts the cart back; at most once a week.'),
     };
-    $icon = ['welcome' => '👋', 'winback' => '💛', 'birthday' => '🎂'][$kind];
+    $icon = ['welcome' => '👋', 'winback' => '💛', 'birthday' => '🎂', 'cart' => '🛒'][$kind];
     // three forms on one page: a failed submit only refills the card it came from
     $old = fn (string $field, $default) => old('kind') === $kind ? old($field, $default) : $default;
 @endphp
@@ -33,7 +34,7 @@
 
     <dl class="grid grid-cols-3 gap-2 rounded-xl bg-navy-50 p-3 text-center text-sm" aria-label="{{ __('Last 30 days') }}">
         <div><dt class="text-xs text-navy-500">{{ __('Sent') }}</dt><dd class="text-lg font-extrabold">{{ number_format($r['sent']) }}</dd></div>
-        <div><dt class="text-xs text-navy-500">{{ __('Coupons used') }}</dt><dd class="text-lg font-extrabold">{{ number_format($r['redeemed']) }}</dd></div>
+        <div><dt class="text-xs text-navy-500">{{ $kind === 'cart' ? __('Orders that came back') : __('Coupons used') }}</dt><dd class="text-lg font-extrabold">{{ number_format($r['redeemed']) }}</dd></div>
         <div><dt class="text-xs text-navy-500">{{ __('Revenue') }}</dt><dd class="text-lg font-extrabold">{{ money($r['revenue']) }}</dd></div>
         <div class="col-span-3 text-xs text-navy-500">{{ __('Last 30 days') }}</div>
     </dl>

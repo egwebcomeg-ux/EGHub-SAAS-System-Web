@@ -5,7 +5,7 @@
 {{-- «المكافآت» (RewardsController): every reward setting on one page, one section per feature the user may manage. --}}
 @php
     $sectionTitles = [
-        'program' => __('Loyalty program'), 'welcome' => __('Welcome for new guests'), 'cashback' => __('Cashback'),
+        'program' => __('Loyalty program'), 'welcome' => __('Welcome for new guests'), 'referral' => __('Invite a friend'), 'cashback' => __('Cashback'),
         'tiers' => __('Membership tiers'), 'packages' => __('Prepaid packages'), 'wallet' => __('Wallet'),
     ];
     $shown = array_keys(array_filter($sections));
@@ -33,6 +33,9 @@
     @endif
     @if ($sections['welcome'])
         @include('dashboard.loyalty.partials.rewards-welcome')
+    @endif
+    @if ($sections['referral'])
+        @include('dashboard.loyalty.partials.rewards-referral')
     @endif
     @if ($sections['cashback'] || $sections['tiers'])
         <div class="grid gap-4 xl:grid-cols-2">

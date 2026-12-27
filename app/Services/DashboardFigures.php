@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Orders\BusyMode;
+use App\Services\Reports\AdvancedReport;
 use App\Services\Reports\SalesReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
@@ -12,7 +13,7 @@ use Illuminate\Support\Facades\Cache;
 /**
  * The restaurant's numbers as Hoba (App\Services\DashboardAssistant) may tell them: worked out here by the reports'
  * own code (App\Services\Reports\SalesReport) for today, yesterday, the last 7 days and this month, plus what is
- * going on right now. Only for staff who may open the reports while the plan has them; staff tied to a branch get
+ * going on right now, and (advanced reports) the menu engineering of the last 30 days. Only for staff who may open the reports while the plan has them; staff tied to a branch get
  * their branch only, as on the reports page. The model never queries anything: it reads this text.
  */
 final class DashboardFigures
@@ -76,6 +77,16 @@ final class DashboardFigures
             arsort($hours);
             $busy = array_slice(array_filter($hours), 0, 3, true);
             $out[] = '- busiest hours, last 7 days: '.($busy ? implode(', ', array_map(fn ($h, $n) => sprintf('%02d:00 (%d orders)', $h, $n), array_keys($busy), $busy)) : 'none');
+        }
+        // menu engineering (advanced reports): which items to push, reprice, promote or drop
+        if (Entitlements::current()->allows('advanced_reports')) {
+            $engineering = (new AdvancedReport($today->subDays(29), $today, $branch))->engineering();
+            if ($engineering['enough']) {
+                $names = fn (string $group) => implode(', ', array_column(array_slice($engineering['groups'][$group], 0, 6), 'name')) ?: 'none';
+                $out[] = '- menu engineering, last 30 days ('.($engineering['costed'] ? 'what a portion leaves = price less recipe cost' : 'compared by price only: no recipe costs yet').')'
+                    .": stars, sell a lot and leave a lot, keep them in front: {$names('star')}; workhorses, sell a lot but leave little, raise the price or trim the cost: {$names('plowhorse')}"
+                    ."; hidden gems, leave a lot but sell little, promote them: {$names('puzzle')}; slow items, sell little and leave little, rework or remove: {$names('dog')}";
+            }
         }
 
         return implode("\n", $out);

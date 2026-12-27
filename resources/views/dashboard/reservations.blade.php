@@ -25,6 +25,7 @@
         </p>
     </div>
     <form class="flex flex-wrap items-end gap-2">
+        <a href="{{ route('dash.waitlist', array_filter(['branch' => $branch?->id])) }}" class="btn-ghost min-h-11 px-3" data-waitlist-link>⏳ {{ __('Waiting list') }}</a>
         @if ($branches->count() > 1)
             <select name="branch" class="field min-h-11 w-auto" onchange="this.form.submit()">
                 @foreach ($branches as $b)<option value="{{ $b->id }}" @selected($b->id === $branch?->id)>{{ tr($b->name, $b->name_en) }}</option>@endforeach

@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\User;
 use App\Services\Customers\Visits;
 use App\Services\Entitlements;
+use App\Services\Marketing\Referrals;
 use App\Services\Marketing\WelcomeReward;
 use App\Services\Notify\GuestNotifier;
 use App\Services\Wallet\WalletService;
@@ -93,6 +94,7 @@ final class LoyaltyService
             Visits::record($order->customer_id, $order);
             $customer = $order->customer->refresh();
             app(WalletService::class)->cashback($order); // cashback feature: a share of the order back to the wallet
+            Referrals::orderCounted($order); // «اعزم صاحبك»: the guest who invited this one gets their voucher
 
             $program = $this->program();
             if (! $program) {

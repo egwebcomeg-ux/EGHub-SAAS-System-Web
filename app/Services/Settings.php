@@ -61,6 +61,7 @@ final class Settings
         'meta_capi_status' => '',
         // ordering
         'ordering_enabled' => '1',
+        'group_orders_enabled' => '1',           // friends add their lines to one online order (App\Models\GroupOrder)
         'whatsapp_ordering' => '0',
         // the guest sends the placed order to the restaurant's WhatsApp themselves (App\Services\Orders\WhatsAppOrderLink)
         'order_whatsapp_handoff' => '0',
@@ -190,6 +191,10 @@ final class Settings
         'welcome_reward_enabled' => '0',
         'welcome_reward_type' => 'percent', // percent | amount | points
         'welcome_reward_value' => '10',
+        // «اعزم صاحبك»: the gift for a friend's first online order and for the guest who invited (App\Services\Marketing\Referrals)
+        'referral_enabled' => '0',
+        'referral_type' => 'percent', // percent | amount
+        'referral_value' => '10',
         // extra menu languages (feature extra_languages): JSON list of App\Support\MenuLocales codes
         'menu_locales' => '[]',
         // progress of the AI translation of the whole menu (App\Jobs\TranslateMenu), JSON
@@ -202,6 +207,7 @@ final class Settings
         'weekly_report_sent_for' => '', // Monday of the last week emailed, so a second run the same day sends nothing
         // table reservations (plan feature reservations, App\Services\Reservations\ReservationService)
         'reservations_enabled' => '0',
+        'waitlist_enabled' => '1',               // the waiting list at the door: guests put their own name down (Reservations\Waitlist)
         'reservation_auto_confirm' => '0',
         'reservation_slot_minutes' => '30',
         'reservation_duration_minutes' => '90',  // how long a table is held; overlapping bookings share the seats

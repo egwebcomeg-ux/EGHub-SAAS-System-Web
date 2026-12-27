@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A WhatsApp message the restaurant sends by itself when something happens to a guest: the first counted order
- * (welcome), a long absence (winback) or the birthday (App\Services\Marketing\Automations).
+ * (welcome), a long absence (winback), the birthday or a cart left on the menu (App\Services\Marketing\Automations).
  */
 class CampaignAutomation extends TenantModel
 {
@@ -16,6 +16,7 @@ class CampaignAutomation extends TenantModel
         'welcome' => ['ترحيب بعد أول طلب', 'Welcome after the first order', null],
         'winback' => ['وحشتنا (مزاروش من فترة)', 'We miss you (no visit for a while)', 90],
         'birthday' => ['عيد ميلاد', 'Birthday', 300],
+        'cart' => ['طلب متسابش في السلة', 'Cart left without ordering', 7],
     ];
 
     /** Default message per kind and language ({name}, {coupon}, {restaurant}, {link}). */
@@ -32,10 +33,14 @@ class CampaignAutomation extends TenantModel
             'ar' => 'كل سنة وإنت طيب يا {name} 🎂 {restaurant} بيهنيك بعيد ميلادك وعندك هدية: كوبون {coupon} 🎁 {link}',
             'en' => 'Happy birthday {name} 🎂 a gift from {restaurant}: coupon {coupon} 🎁 {link}',
         ],
+        'cart' => [
+            'ar' => 'يا {name}، طلبك من {restaurant} لسه مستنيك في السلة 🛒 كمّله من هنا: {link} {coupon}',
+            'en' => 'Hi {name}, your order from {restaurant} is still waiting in the cart 🛒 finish it here: {link} {coupon}',
+        ],
     ];
 
     /** Default send window per kind: [from hour, to hour] (birthday greetings go out in the morning). */
-    public const DEFAULT_WINDOW = ['welcome' => [10, 22], 'winback' => [11, 21], 'birthday' => [9, 13]];
+    public const DEFAULT_WINDOW = ['welcome' => [10, 22], 'winback' => [11, 21], 'birthday' => [9, 13], 'cart' => [10, 23]];
 
     protected function casts(): array
     {
