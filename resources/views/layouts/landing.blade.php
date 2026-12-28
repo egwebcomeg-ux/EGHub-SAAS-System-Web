@@ -101,7 +101,7 @@
                             <li>
                                 <a href="{{ route('features.show', $m['slug']) }}" class="group flex gap-2.5 rounded-xl p-2 hover:bg-navy-50">
                                     <x-landing.icon :name="$m['icon']" class="mt-0.5 size-5 shrink-0 text-navy-400 group-hover:text-brand-600" />
-                                    <span><span class="block text-sm font-extrabold text-navy-900">{{ $m['name'] }}</span><span class="block text-xs leading-snug font-medium text-navy-500">{{ $m['summary'] }}</span></span>
+                                    <span><span class="flex flex-wrap items-center gap-1.5 text-sm font-extrabold text-navy-900">{{ $m['name'] }}@if (! empty($m['new']))<span data-new-in-nav class="rounded-full bg-brand-500 px-1.5 py-px text-[0.65rem] text-white">{{ __('New') }}</span>@endif</span><span class="block text-xs leading-snug font-medium text-navy-500">{{ empty($m['new']) ? $m['summary'] : implode(' · ', $m['new']) }}</span></span>
                                 </a>
                             </li>
                         @endforeach
@@ -133,7 +133,7 @@
                 </summary>
                 <ul class="pb-2">
                     @foreach ($siteModules[$g] as $m)
-                        <li><a href="{{ route('features.show', $m['slug']) }}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 text-[0.95rem] font-bold text-navy-800 active:bg-navy-50"><x-landing.icon :name="$m['icon']" class="size-5 text-navy-400" />{{ $m['name'] }}</a></li>
+                        <li><a href="{{ route('features.show', $m['slug']) }}" class="flex min-h-12 items-center gap-3 rounded-xl px-2 text-[0.95rem] font-bold text-navy-800 active:bg-navy-50"><x-landing.icon :name="$m['icon']" class="size-5 text-navy-400" />{{ $m['name'] }}@if (! empty($m['new']))<span class="rounded-full bg-brand-500 px-1.5 py-px text-[0.65rem] font-extrabold text-white">{{ __('New') }}</span>@endif</a></li>
                     @endforeach
                 </ul>
             </details>
