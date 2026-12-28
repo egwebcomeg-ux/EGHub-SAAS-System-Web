@@ -15,6 +15,7 @@
                 <h3 class="text-base font-extrabold text-navy-900">{{ $m['name'] }}</h3>
             </div>
             <p class="mt-1 flex-1 text-sm leading-relaxed text-navy-500">{{ $m['summary'] }}</p>
+            @if (! empty($m['new']))<p data-new-in-module class="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold text-navy-700"><span class="rounded-full bg-brand-500 px-2 py-0.5 font-extrabold text-white">{{ __('New') }}</span>{{ implode(' · ', $m['new']) }}</p>@endif
             @if ($note)<p class="mt-3 text-xs font-bold text-navy-600">{{ $note }}</p>@endif
         </div>
     </div>

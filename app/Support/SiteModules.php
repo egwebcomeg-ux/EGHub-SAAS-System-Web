@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\AddonPrice;
 use App\Models\Plan;
 use App\Services\WhatsApp\WhatsApp;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
 /**
@@ -16,6 +17,15 @@ use Illuminate\Support\Collection;
  */
 final class SiteModules
 {
+    /** A benefit carries the day it was added as its 4th value; it is marked "New" and shown first for this many days. */
+    public const NEW_DAYS = 60;
+
+    /** @param  array{0:string,1:string,2:string,3?:string}  $benefit */
+    public static function isNew(array $benefit): bool
+    {
+        return isset($benefit[3]) && now()->lt(Carbon::parse($benefit[3])->addDays(self::NEW_DAYS));
+    }
+
     /** group key => [label, icon] in menu order */
     public static function groups(): array
     {
@@ -31,19 +41,25 @@ final class SiteModules
     /**
      * @return array<string, array{slug:string, group:string, icon:string, name:string, tagline:string, summary:string,
      *     for:list<string>, feature:?string, addons:list<string>, shot:string, frame:string, url:string, phone:?string,
-     *     benefits:list<array{0:string,1:string,2:string}>, steps:list<array{0:string,1:string}>,
+     *     benefits:list<array{0:string,1:string,2:string,3?:string}>, new:list<string>, steps:list<array{0:string,1:string}>,
      *     who:array{cafe:string,restaurant:string}, faq:list<array{0:string,1:string}>, related:list<string>,
      *     gallery?:list<array{0:string,1:string,2:string,3:string}>}> gallery = more real screens [shot, frame, url, caption]
      */
     public static function all(): array
     {
         static $cache = [];
-        $locale = app()->getLocale();
+        // per day as well: what counts as new changes with the date
+        $key = app()->getLocale().'|'.now()->toDateString();
 
-        return $cache[$locale] ??= collect(self::definitions())->keyBy('slug')->map(function (array $module) {
+        return $cache[$key] ??= collect(self::definitions())->keyBy('slug')->map(function (array $module) {
             if (in_array($module['slug'], ['whatsapp', 'campaigns'], true) && ! WhatsApp::platformSends()) {
                 $module['name'] .= ' ('.__('Coming soon').')';
             }
+
+            // what was added lately comes first (the page folds what is past the third), and the module's card says so
+            $new = array_values(array_filter($module['benefits'], self::isNew(...)));
+            $module['benefits'] = [...$new, ...array_values(array_filter($module['benefits'], fn (array $b) => ! self::isNew($b)))];
+            $module['new'] = array_column($new, 1);
 
             return $module;
         })->all();
@@ -384,6 +400,7 @@ final class SiteModules
                     ['scooter', __('Delivery zones'), __('Draw your areas on the map with a fee and a minimum order for each one.')],
                     ['clock', __('Scheduled orders'), __('The customer picks a time, so the order for 8:30 is ready at 8:30.')],
                     ['chat', __('WhatsApp follow-up'), __('Each order has a tracking page, and you can confirm it with the customer on WhatsApp.')],
+                    ['users', __('Group order'), __('One guest shares a link, friends add what they want under their own names, and one order reaches you with each name beside its items.'), '2026-12-28'],
                 ],
                 'steps' => [
                     [__('Open your link'), __('A customer taps eghub.app/rosto in your Instagram bio.')],
@@ -415,6 +432,7 @@ final class SiteModules
                     ['users', __('Never overbooked'), __('Set the seats per time slot, the table time and the largest group; guests only see the times that are free.')],
                     ['bell', __('On the order board'), __('Today’s bookings show in a strip on the order board, so the floor knows who is coming.')],
                     ['chat', __('Confirmed your way'), __('Confirm each booking with one tap, or automatically; with WhatsApp updates the guest gets it on WhatsApp.')],
+                    ['clock', __('Waiting list at the door'), __('A guest with no booking adds their name from a link or at the door, sees their turn on their phone, and the page rings when the table is ready.'), '2026-12-28'],
                 ],
                 'steps' => [
                     [__('Pick a time'), __('Mona picks Friday and 4 guests, and sees the free times.')],
@@ -483,6 +501,7 @@ final class SiteModules
                     ['tag', __('Discount vouchers'), __('Give a guest a voucher, or print a batch of codes, each used once at the counter or online.')],
                     ['star', __('Membership tiers'), __('Silver, Gold, VIP by visits or spend; the tier’s discount comes off every order placed with the guest’s number, automatically.')],
                     ['users', __('Know your regulars'), __('See who comes back, how often, and what they like.')],
+                    ['gift', __('Invite a friend'), __('Every guest has a link: the friend gets a discount on a first online order, and the guest gets a voucher once that order is counted.'), '2026-12-28'],
                 ],
                 'steps' => [
                     [__('Join with a number'), __('The guest gives a mobile number and gets the card on their phone.')],
@@ -577,6 +596,7 @@ final class SiteModules
                     ['tag', __('A coupon in the message'), __('Attach a discount code like BACK20 with an end date; the guest uses it at the counter or online.')],
                     ['clock', __('Now or later'), __('Schedule the campaign for Thursday evening and it starts by itself.')],
                     ['chart', __('Counted for you'), __('Sent, failed and skipped messages are counted for every campaign.')],
+                    ['bag', __('Cart left without ordering'), __('A guest who filled the cart and left gets one WhatsApp reminder with a link that puts the cart back; you see the orders that came back.'), '2026-12-28'],
                 ],
                 'steps' => [
                     [__('Pick the guests'), __('Guests who have not visited for 30 days.')],
@@ -872,6 +892,7 @@ final class SiteModules
                     ['file', __('Recipes'), __('A latte is 18 g of coffee, 200 ml of milk and a cup. Its real cost is calculated.')],
                     ['box', __('Automatic deduction'), __('Each order takes its ingredients out of stock; a cancelled order puts them back.')],
                     ['bell', __('Low stock alert'), __('Set a minimum for each ingredient and see what to buy before it runs out.')],
+                    ['calendar', __('Prep forecast'), __('What each day usually sells, from the same weekday in the last four weeks, per item and per ingredient against what is on the shelf.'), '2026-12-28'],
                 ],
                 'steps' => [
                     [__('Write the recipe'), __('A latte uses coffee, milk and a cup.')],
@@ -909,6 +930,7 @@ final class SiteModules
                     ['trend', __('Item performance'), __('How many guests opened each item against how many ordered it, so you see which photo or price needs work.')],
                     ['clock', __('Busy-hours heat map'), __('Days against hours on one map: the darker the cell, the busier you were.')],
                     ['layers', __('Compare'), __('This week against last week, and one branch against another.')],
+                    ['star', __('Menu engineering'), __('Items sorted into stars, workhorses, hidden gems and slow items, with what to do about each group.'), '2026-12-28'],
                     ['file', __('CSV and a weekly email'), __('Download any table as CSV, and get last week’s numbers by email every week.')],
                 ],
                 'steps' => [

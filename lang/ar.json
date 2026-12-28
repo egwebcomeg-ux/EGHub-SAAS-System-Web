@@ -8181,5 +8181,13 @@
     "Your order could not be added to the group.": "طلبك متضافش للمجموعة.",
     ":name already took your order. Ask them to change it.": ":name أخد طلبك خلاص. اطلب منه يغيّره.",
     "The host": "صاحب الطلب",
+    "One guest shares a link, friends add what they want under their own names, and one order reaches you with each name beside its items.": "عميل يبعت لينك لأصحابه، كل واحد يضيف طلبه باسمه، ويوصلك طلب واحد واسم كل واحد جنب أصنافه.",
+    "Waiting list at the door": "قائمة انتظار على الباب",
+    "A guest with no booking adds their name from a link or at the door, sees their turn on their phone, and the page rings when the table is ready.": "العميل اللي من غير حجز يسجّل اسمه من لينك أو على الباب، يشوف دوره على موبايله، والصفحة ترن لما الترابيزة تجهز.",
+    "Every guest has a link: the friend gets a discount on a first online order, and the guest gets a voucher once that order is counted.": "كل عميل عنده لينك: صاحبه ياخد خصم على أول طلب أونلاين، والعميل ياخد كوبون أول ما الطلب يتحسب.",
+    "Cart left without ordering": "سلة متسابة من غير طلب",
+    "A guest who filled the cart and left gets one WhatsApp reminder with a link that puts the cart back; you see the orders that came back.": "العميل اللي ملا السلة ومشي يوصله تذكير واحد على واتساب بلينك يرجّعله السلة زي ما هي، وتشوف الطلبات اللي رجعت.",
+    "What each day usually sells, from the same weekday in the last four weeks, per item and per ingredient against what is on the shelf.": "كل يوم بيبيع قد إيه في العادة، من متوسط نفس اليوم في آخر أربع أسابيع، للأصناف وللخامات قصاد اللي على الرف.",
+    "Items sorted into stars, workhorses, hidden gems and slow items, with what to do about each group.": "الأصناف متقسّمة نجوم وشغّيلة وكنوز مستخبية وراكدة، ومع كل مجموعة تعمل فيها إيه.",
     "Your rating was not sent. Please try again in a moment.": "تقييمك موصلش. جرّب تاني بعد لحظة."
 }

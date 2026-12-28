@@ -109,11 +109,11 @@
             <h2 class="lp-h2 mt-3">{{ __('What you get') }}</h2>
         </div>
         <div id="benefits" data-more @class(['mt-10 grid gap-4 sm:grid-cols-2 lg:mt-14 lg:gap-5', 'lg:grid-cols-4' => count($module['benefits']) === 4, 'lg:grid-cols-3' => count($module['benefits']) !== 4])>
-            @foreach ($module['benefits'] as [$icon, $title, $text])
+            @foreach ($module['benefits'] as $benefit)
                 <div class="lp-idea lp-lift" data-reveal style="--d: {{ ($loop->index % 4) * 70 }}ms" @if ($loop->index >= 3) data-more-item @endif>
-                    <span class="lp-idea-icon"><x-landing.icon :name="$icon" class="size-6" /></span>
-                    <h3 class="mt-5 text-lg font-extrabold">{{ $title }}</h3>
-                    <p class="mt-2 leading-relaxed text-navy-600">{{ $text }}</p>
+                    <span class="lp-idea-icon"><x-landing.icon :name="$benefit[0]" class="size-6" /></span>
+                    <h3 class="mt-5 flex flex-wrap items-center gap-2 text-lg font-extrabold">{{ $benefit[1] }}@if (\App\Support\SiteModules::isNew($benefit))<span data-new-benefit class="rounded-full bg-brand-500 px-2.5 py-0.5 text-xs font-extrabold text-white">{{ __('New') }}</span>@endif</h3>
+                    <p class="mt-2 leading-relaxed text-navy-600">{{ $benefit[2] }}</p>
                 </div>
             @endforeach
         </div>

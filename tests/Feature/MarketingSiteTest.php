@@ -65,6 +65,19 @@ class MarketingSiteTest extends TenantTestCase
             ->assertSee(route('features.show', 'multi-branch'), false);
     }
 
+    public function test_a_benefit_added_lately_is_marked_new_and_shown_first_until_its_days_pass(): void
+    {
+        $this->travelTo('2027-01-10 12:00:00');
+        $this->assertSame(__('Waiting list at the door'), SiteModules::find('reservations')['benefits'][0][1]);
+        $this->get($this->menuUrl('features/reservations'))->assertOk()->assertSee('data-new-benefit', false);
+        $this->get($this->menuUrl('features'))->assertOk()->assertSee('data-new-in-module', false);
+
+        $this->travelTo('2027-03-15 12:00:00');
+        $this->assertSame([], SiteModules::find('reservations')['new']);
+        $this->get($this->menuUrl('features/reservations'))->assertOk()->assertDontSee('data-new-benefit', false);
+        $this->get($this->menuUrl('features'))->assertOk()->assertDontSee('data-new-in-module', false);
+    }
+
     public function test_unknown_module_is_404(): void
     {
         $this->get($this->menuUrl('features/no-such-module'))->assertNotFound();
