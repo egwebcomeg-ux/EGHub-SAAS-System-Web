@@ -18,21 +18,24 @@ use Illuminate\View\View;
  */
 class GameController extends Controller
 {
-    public function show(): View
+    public function show(Request $request): View
     {
-        abort_unless(Games::on(), 404);
+        $try = Games::tried($request->query('try'), $request->query('key'));
+        abort_unless($try !== null || Games::on(), 404);
         $settings = Settings::all();
-        $kind = Games::kind();
+        $kind = $try ?? Games::kind();
 
         return view('menu.play', [
             'settings' => $settings,
-            'open' => Games::enabled(),
+            'try' => $try !== null,
+            'open' => $try !== null || Games::enabled(),
             'kind' => $kind,
             'gameName' => Games::names()[$kind],
-            'prizes' => Games::shownPrizes(),
-            'board' => Games::board(),
+            'prizes' => $try !== null ? collect() : Games::shownPrizes(),
+            'board' => $try !== null ? collect() : Games::board(),
             'config' => [
                 'game' => $kind,
+                'try' => $try !== null,
                 'seconds' => Games::RULES[$kind]['seconds'],
                 'stars' => Games::RULES[$kind]['stars'],
                 'cafe' => in_array(BusinessType::current(), ['cafe', 'pastry'], true),

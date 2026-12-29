@@ -105,6 +105,26 @@ final class Games
     }
 
     /**
+     * The owner's link to try one of the games, whether the game is on or off: nothing is asked, nothing is kept and
+     * nothing is won. Guests never see it (the key is the restaurant's own).
+     */
+    public static function tryUrl(string $kind): string
+    {
+        return self::url().'?try='.$kind.'&key='.self::tryKey();
+    }
+
+    public static function tryKey(): string
+    {
+        return substr(hash_hmac('sha256', 'game-try|'.tenant()->getTenantKey(), (string) config('app.key')), 0, 16);
+    }
+
+    /** The game a try link asks for, or null when it is not a valid try link. */
+    public static function tried(?string $kind, ?string $key): ?string
+    {
+        return $kind !== null && isset(self::RULES[$kind]) && self::allowed() && hash_equals(self::tryKey(), (string) $key) ? $kind : null;
+    }
+
+    /**
      * The business day the guest's next prize round opens (null = it is open now). A prize round counts for the mobile
      * and for the phone it was played on.
      */

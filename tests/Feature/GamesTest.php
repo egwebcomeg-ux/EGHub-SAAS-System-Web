@@ -198,4 +198,26 @@ class GamesTest extends TenantTestCase
         $this->actingAs($owner)->get($this->dashUrl('/game'))->assertOk()->assertSee('Mona Ali')->assertSee('01000000001');
         $this->assertSame(1, $this->as($a, fn () => GamePlay::query()->whereNotNull('finished_at')->count()));
     }
+
+    public function test_the_owner_tries_a_game_that_is_off_and_nothing_is_kept_or_shown_to_guests(): void
+    {
+        $a = $this->restaurant('cafe-a', 'business');
+        $b = $this->restaurant('cafe-b', 'business');
+        $key = $this->as($a, fn () => Games::tryKey());
+        $this->actingAs($this->owner($a))->get($this->dashUrl('/game'))->assertOk()->assertSee('try=run&amp;key='.$key, false);
+        auth()->logout();
+
+        // the game is off: the try link opens the asked game with no form; guests still have no page and no button
+        $this->get($this->pathUrl('cafe-a', 'play')."?try=run&key=$key")->assertOk()
+            ->assertSee('data-play-try', false)->assertSee('&quot;game&quot;:&quot;run&quot;', false)->assertDontSee('data-play-form', false);
+        $this->get($this->pathUrl('cafe-a', 'play'))->assertNotFound();
+        $this->get($this->pathUrl('cafe-a'))->assertOk()->assertDontSee('data-play-link', false);
+        $this->postJson($this->pathUrl('cafe-a', 'play/start'), ['name' => 'Mona', 'phone' => '01000000001'])->assertNotFound();
+
+        // a wrong key, an unknown game or another restaurant's key opens nothing
+        $this->get($this->pathUrl('cafe-a', 'play').'?try=run&key=0000000000000000')->assertNotFound();
+        $this->get($this->pathUrl('cafe-a', 'play')."?try=wheel&key=$key")->assertNotFound();
+        $this->get($this->pathUrl('cafe-b', 'play')."?try=run&key=$key")->assertNotFound();
+        $this->assertSame(0, $this->as($a, fn () => GamePlay::query()->count()));
+    }
 }

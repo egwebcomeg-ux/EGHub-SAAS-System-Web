@@ -17,7 +17,7 @@
         'won' => __('You won'), 'luck' => __('Better luck next time'), 'code' => __('Your code'), 'until' => __('Good until :date', ['date' => '__D__']),
         'scoreOnly' => __('Your score is on this week’s board.'), 'next' => __('Your next prize round: :date', ['date' => '__D__']),
         'rank' => __('You are number :rank this week', ['rank' => '__R__']), 'copied' => __('Copied'),
-        'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
+        'tried' => __('This was a try: nothing was recorded.'), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp
 
@@ -60,12 +60,18 @@
     {{-- the start --}}
     <div class="space-y-4" data-play-intro>
         <section class="card space-y-2 text-center">
-            <p class="text-5xl" aria-hidden="true">{{ ['catch' => '🧺', 'run' => '🛵', 'tap' => '🔔'][$kind] }}</p>
+            <p class="text-5xl" aria-hidden="true">{{ ['catch' => '🧺', 'run' => '🏃', 'tap' => '🔔'][$kind] }}</p>
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>
 
-        @if ($open)
+        @if ($try)
+            {{-- the owner's try link: no name, no round kept, no prize --}}
+            <section class="card space-y-3 text-center" data-play-try>
+                <p class="text-sm font-semibold m-muted">{{ __('A try for the restaurant only: nothing is recorded and no prize comes out. Guests do not see this link.') }}</p>
+                <button type="button" class="btn-primary min-h-14 w-full text-lg" data-play-start>▶ {{ __('Play now') }}</button>
+            </section>
+        @elseif ($open)
             <section class="card" data-play-prizes>
                 <h2 class="text-lg font-extrabold">🎁 {{ __('What you can win') }}</h2>
                 <ul class="m-divide mt-2 divide-y">
@@ -127,7 +133,7 @@
             </div>
         </section>
         <p class="card text-center text-sm font-semibold" data-play-note hidden></p>
-        <button type="button" class="btn-primary min-h-14 w-full text-lg" data-play-again>🔁 {{ __('Play again for the board') }}</button>
+        <button type="button" class="btn-primary min-h-14 w-full text-lg" data-play-again>🔁 {{ $try ? __('Play again') : __('Play again for the board') }}</button>
         <a href="{{ route('menu.show') }}" class="btn-ghost min-h-12 w-full">{{ __('Back to the menu') }}</a>
     </div>
 

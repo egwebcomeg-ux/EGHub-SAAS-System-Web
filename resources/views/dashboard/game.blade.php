@@ -13,7 +13,7 @@
         'run' => __('A delivery runner on three lanes: swipe to dodge cars, jump the cones and collect orders. 40 seconds.'),
         'tap' => __('Orders pop up and the guest taps each one before it goes cold. 30 seconds.'),
     ];
-    $icons = ['catch' => '🧺', 'run' => '🛵', 'tap' => '🔔'];
+    $icons = ['catch' => '🧺', 'run' => '🏃', 'tap' => '🔔'];
     $weights = (int) $prizes->where('is_active', true)->sum('weight');
 @endphp
 <x-dash.page-header :title="__('Play & win')" :help="__('A short game on your own link, in your name and colours. A guest leaves a name and a mobile, plays, and wins a voucher for the next order. You choose the game and the prizes.')">
@@ -46,9 +46,11 @@
                     <label class="flex cursor-pointer flex-col gap-1 rounded-2xl border border-navy-100 p-3 has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
                         <span class="flex items-center gap-2 font-extrabold"><input type="radio" name="game_kind" value="{{ $key }}" class="size-4" @checked($settings['game_kind'] === $key || ($loop->first && ! isset($games[$settings['game_kind']])))> <span aria-hidden="true">{{ $icons[$key] }}</span> {{ $name }}</span>
                         <span class="text-xs text-navy-500">{{ $about[$key] }}</span>
+                        <a href="{{ \App\Services\Marketing\Games::tryUrl($key) }}" target="_blank" rel="noopener" class="mt-auto pt-1 text-sm font-bold text-brand-700 underline" data-game-try="{{ $key }}">▶ {{ __('Try it') }}</a>
                     </label>
                 @endforeach
             </div>
+            <p class="text-xs text-navy-500">{{ __('“Try it” opens the game for you only, on or off: nothing is recorded and no prize comes out.') }}</p>
             <div class="grid gap-3 sm:grid-cols-3">
                 <div>
                     <label class="field-label" for="g-every">{{ __('A prize round for each mobile') }}</label>

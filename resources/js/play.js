@@ -54,6 +54,11 @@ function start(root) {
             begin();
         });
     }
+    if (cfg.try) {
+        // the owner's try link: a round with no name, nothing sent and nothing won
+        guest = {};
+        $('[data-play-try] [data-play-start]')?.addEventListener('click', begin);
+    }
     $('[data-play-again]')?.addEventListener('click', begin);
     $('[data-play-code]')?.addEventListener('click', (event) => {
         const button = event.currentTarget;
@@ -96,6 +101,13 @@ function start(root) {
         busy = true;
         showError('');
         audio.unlock();
+        if (cfg.try) {
+            const points = await play('prize');
+            stage.hidden = true;
+            busy = false;
+            show({ score: points, stars: cfg.stars.filter((from) => points >= from).length, tried: true }, points);
+            return;
+        }
         let round;
         try {
             round = await post(cfg.startUrl, { ...guest, device });
@@ -155,6 +167,9 @@ function start(root) {
                 $('[data-play-use]').href = outcome.prize.url;
                 audio.win();
             }
+        } else if (outcome.tried) {
+            note.textContent = T.tried;
+            note.hidden = false;
         } else {
             note.textContent = T.scoreOnly + (outcome.next ? ` ${T.next.replace('__D__', outcome.next)}` : '');
             note.hidden = false;
