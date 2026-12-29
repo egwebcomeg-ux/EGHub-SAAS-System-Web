@@ -31,7 +31,7 @@
                             <p class="mt-1 text-sm text-navy-500">{{ __('The menu shows «Sign up and get …» to new guests, and the gift comes off their first online order by itself, once per mobile.') }}</p>
                         </div>
                         <label class="flex min-h-11 items-center gap-2 font-bold">
-                            <input type="checkbox" name="enabled" value="1" class="size-5" @checked($settings['welcome_reward_enabled'] === '1') data-welcome-on> {{ __('On') }}
+                            <input type="checkbox" name="enabled" value="1" class="size-5" @checked($settings['welcome_reward_enabled'] === '1') data-welcome-on> {{ __('Turned on') }}
                         </label>
                     </div>
                     <div class="grid gap-3 sm:grid-cols-3">

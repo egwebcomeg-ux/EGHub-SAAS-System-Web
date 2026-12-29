@@ -28,7 +28,7 @@
             @csrf
             @if ($returnTo ?? null)<input type="hidden" name="return" value="{{ $returnTo }}">@endif
             <button @class(['badge min-h-8 px-3', 'bg-emerald-100 text-emerald-800' => $a->is_enabled, 'bg-navy-100 text-navy-600' => ! $a->is_enabled])
-                aria-pressed="{{ $a->is_enabled ? 'true' : 'false' }}" data-automation-toggle>{{ $a->is_enabled ? __('On') : __('Off') }}</button>
+                aria-pressed="{{ $a->is_enabled ? 'true' : 'false' }}" data-automation-toggle>{{ $a->is_enabled ? __('Turned on') : __('Off') }}</button>
         </form>
     </div>
 

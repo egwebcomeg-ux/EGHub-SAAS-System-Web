@@ -1,0 +1,334 @@
+<?php
+
+namespace App\Services\Marketing;
+
+use App\Models\Coupon;
+use App\Models\Customer;
+use App\Models\GamePlay;
+use App\Models\GamePrize;
+use App\Models\MenuItem;
+use App\Services\Entitlements;
+use App\Services\Settings;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * «العب واكسب»: a short skill game on the restaurant's own link (/play), in its name and colours. The restaurant picks
+ * one game and its prizes. A guest gives a name and a mobile, plays one prize round every game_every_days days and
+ * gets a prize picked HERE (never in the browser): by chance among the prizes still left, the stars of the round
+ * opening the better ones. A prize is a single-use voucher held by that guest (coupons.source = voucher), redeemed like
+ * any voucher. After the prize round the guest keeps playing for the week's board.
+ *
+ * What stops cheating: the round's start is kept on the server and a score can't be more than the game makes in that
+ * time; one prize per mobile and per phone (device) in the period; a few started rounds only; a daily cap per address.
+ */
+final class Games
+{
+    /**
+     * game => seconds of the prize round, the score of one / two / three stars, and the most points a second a
+     * player can really make (anything above is cut).
+     */
+    public const RULES = [
+        'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
+        'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
+        'tap' => ['seconds' => 30, 'stars' => [80, 150, 220], 'rate' => 22],
+    ];
+
+    /** How often a guest gets a prize round: every day, every week, every month. */
+    public const EVERY_DAYS = [1, 7, 30];
+
+    /** Prize rounds a guest may start (and leave unfinished) in the period before only the board is left. */
+    public const ATTEMPTS = 3;
+
+    /** Rounds started from one address in 24 hours. */
+    public const IP_DAILY = 60;
+
+    /** From this many stars a round never ends in "better luck next time" while a real prize is left. */
+    public const SURE_STARS = 2;
+
+    public const NOTE = 'العب واكسب';
+
+    public const TOKEN_PATTERN = '[a-f0-9]{24}';
+
+    public static function allowed(): bool
+    {
+        return Entitlements::current()->allows('customers') && Entitlements::current()->allows('loyalty_stamps');
+    }
+
+    /** Turned on by the restaurant, in its plan: the menu shows the game's link. */
+    public static function on(): bool
+    {
+        return Settings::get('game_enabled') === '1' && self::allowed();
+    }
+
+    /** On, and at least one real prize is still left: rounds can start. */
+    public static function enabled(): bool
+    {
+        return self::on() && GamePrize::query()->available()->where('kind', '!=', 'none')->exists();
+    }
+
+    public static function kind(): string
+    {
+        $kind = Settings::get('game_kind');
+
+        return isset(self::RULES[$kind]) ? $kind : 'catch';
+    }
+
+    public static function everyDays(): int
+    {
+        $days = (int) Settings::get('game_every_days');
+
+        return in_array($days, self::EVERY_DAYS, true) ? $days : 7;
+    }
+
+    public static function voucherDays(): int
+    {
+        return min(365, max(1, (int) Settings::get('game_voucher_days')));
+    }
+
+    /** @return array<string,string> game => its name */
+    public static function names(): array
+    {
+        return ['catch' => __('Catch the order'), 'run' => __('Delivery run'), 'tap' => __('Serve it hot')];
+    }
+
+    /** "every day" / "every week" / "every month" */
+    public static function everyLabel(?int $days = null): string
+    {
+        return [1 => __('every day'), 7 => __('every week'), 30 => __('every month')][$days ?? self::everyDays()];
+    }
+
+    public static function url(): string
+    {
+        return tenant()->url('play');
+    }
+
+    /**
+     * The business day the guest's next prize round opens (null = it is open now). A prize round counts for the mobile
+     * and for the phone it was played on.
+     */
+    public static function nextPrizeDay(string $phone, ?string $device, ?int $exceptPlayId = null): ?string
+    {
+        $last = GamePlay::query()->where('mode', 'prize')->whereNotNull('finished_at')
+            ->when($exceptPlayId, fn ($q) => $q->whereKeyNot($exceptPlayId))
+            ->where(fn ($q) => $q->where('phone', $phone)->when($device, fn ($q) => $q->orWhere('device', $device)))
+            ->latest('finished_at')->first();
+        if (! $last) {
+            return null;
+        }
+        $next = local_at($last->finished_at)->startOfDay()->addDays(self::everyDays())->toDateString();
+
+        return $next > local_today() ? $next : null;
+    }
+
+    /**
+     * A round starts: the guest is kept as a customer, and the round is a prize round when one is open for them.
+     *
+     * @param  array{name: string, phone: string, consent?: bool, device?: ?string}  $guest
+     *
+     * @throws \DomainException too many rounds from this address today
+     */
+    public static function start(array $guest, string $ip): GamePlay
+    {
+        if (GamePlay::query()->where('ip', $ip)->where('created_at', '>', now()->subDay())->count() >= self::IP_DAILY) {
+            throw new \DomainException(__('Too many rounds from here today. Try again tomorrow.'));
+        }
+        $device = $guest['device'] ?? null;
+        $customer = Customer::firstOrCreateByAnyPhone($guest['phone'], ['name' => $guest['name']]);
+        if (($guest['consent'] ?? false) && ! $customer->marketing_opt_in) {
+            $customer->update(['marketing_opt_in' => true]);
+        }
+        $started = GamePlay::query()->where('mode', 'prize')->whereNull('finished_at')
+            ->where('created_at', '>', now()->subDays(self::everyDays()))
+            ->where(fn ($q) => $q->where('phone', $guest['phone'])->when($device, fn ($q) => $q->orWhere('device', $device)))->count();
+        $prize = self::nextPrizeDay($guest['phone'], $device) === null && $started < self::ATTEMPTS;
+
+        return GamePlay::query()->create([
+            'token' => random_token(12), 'customer_id' => $customer->id, 'name' => $guest['name'], 'phone' => $guest['phone'],
+            'device' => $device, 'ip' => $ip, 'game' => self::kind(), 'mode' => $prize ? 'prize' : 'score',
+        ]);
+    }
+
+    /**
+     * The round is over: the score is cut to what the game makes in the time since it started, and a prize round
+     * gets its prize. Sent twice, the round answers the same.
+     *
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string}, next: ?string, rank: ?int}
+     */
+    public static function finish(GamePlay $play, int $score): array
+    {
+        return DB::transaction(function () use ($play, $score) {
+            $play = GamePlay::query()->lockForUpdate()->findOrFail($play->id);
+            if ($play->finished_at) {
+                return self::result($play);
+            }
+            // one prize round at a time for a guest: the customer row is the lock
+            if ($play->customer_id) {
+                Customer::query()->whereKey($play->customer_id)->lockForUpdate()->first();
+            }
+            $rules = self::RULES[$play->game] ?? self::RULES['catch'];
+            $seconds = max(0, (int) $play->created_at->diffInSeconds(now()));
+            if ($play->mode === 'prize') {
+                $seconds = min($seconds, $rules['seconds'] + 3);
+            }
+            $play->score = max(0, min($score, $rules['rate'] * ($seconds + 2), 1_000_000));
+            $play->stars = self::stars($play->game, $play->score);
+            if ($play->mode === 'prize' && self::nextPrizeDay($play->phone, $play->device, $play->id) !== null) {
+                $play->mode = 'score';
+            }
+            if ($play->mode === 'prize') {
+                $prize = self::pick($play->stars);
+                $play->game_prize_id = $prize?->id;
+                $play->prize_label = $prize?->label;
+                $play->coupon_id = $prize && $play->customer_id ? self::voucher($prize, $play->customer_id)?->id : null;
+            }
+            $play->finished_at = now();
+            $play->save();
+
+            return self::result($play);
+        });
+    }
+
+    public static function stars(string $game, int $score): int
+    {
+        $stars = 0;
+        foreach (self::RULES[$game]['stars'] ?? [] as $at) {
+            $stars += $score >= $at ? 1 : 0;
+        }
+
+        return $stars;
+    }
+
+    /**
+     * One prize by chance (its weight) among those still left that this many stars open (from SURE_STARS, a real
+     * one); the one taken is counted at once, so a stock never goes below zero. Null when nothing is left.
+     */
+    public static function pick(int $stars): ?GamePrize
+    {
+        $prizes = GamePrize::query()->available()->where('min_stars', '<=', $stars)->where('weight', '>', 0)->get()
+            ->filter(fn (GamePrize $p) => $p->kind !== 'item' || $p->menu_item_id !== null)->values();
+        // a good round (two stars or more) always wins something while a real prize is left
+        if ($stars >= self::SURE_STARS && $prizes->contains(fn (GamePrize $p) => $p->isWin())) {
+            $prizes = $prizes->filter(fn (GamePrize $p) => $p->isWin())->values();
+        }
+        while ($prizes->isNotEmpty()) {
+            $roll = random_int(1, (int) $prizes->sum('weight'));
+            $prize = $prizes->first(function (GamePrize $p) use (&$roll) {
+                $roll -= $p->weight;
+
+                return $roll <= 0;
+            });
+            if (GamePrize::query()->whereKey($prize->id)->available()->increment('won') === 1) {
+                return $prize;
+            }
+            $prizes = $prizes->reject(fn (GamePrize $p) => $p->id === $prize->id)->values();
+        }
+
+        return null;
+    }
+
+    /** The prize as a single-use voucher held by the guest (nothing for "better luck next time"). */
+    private static function voucher(GamePrize $prize, int $customerId): ?Coupon
+    {
+        if (! $prize->isWin()) {
+            return null;
+        }
+        $item = $prize->kind === 'item' ? MenuItem::query()->find($prize->menu_item_id) : null;
+        if ($prize->kind === 'item' && ! $item) {
+            return null;
+        }
+
+        return Coupon::query()->create([
+            'code' => Coupon::generateCode(), 'source' => 'voucher', 'customer_id' => $customerId,
+            'type' => $prize->kind === 'amount' ? 'amount' : 'percent',
+            'value' => $item ? 100 : $prize->value,
+            'max_discount' => $item ? max(0.01, (float) $item->price) : null,
+            'qualifying' => $item ? ['categories' => [], 'items' => [$item->id]] : null,
+            'min_order' => $prize->min_order,
+            'expires_at' => local_day_end(local_at()->addDays(self::voucherDays())), 'max_uses' => 1, 'once_per_customer' => true,
+            'note' => self::NOTE.': '.$prize->label,
+        ]);
+    }
+
+    /**
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string}, next: ?string, rank: ?int}
+     */
+    public static function result(GamePlay $play): array
+    {
+        $prize = null;
+        if ($play->mode === 'prize' && $play->finished_at) {
+            $coupon = $play->coupon_id ? Coupon::query()->find($play->coupon_id) : null;
+            $won = $play->game_prize_id ? GamePrize::query()->find($play->game_prize_id) : null;
+            $prize = [
+                'label' => $won ? $won->displayLabel() : ($play->prize_label ?: __('Better luck next time')),
+                'win' => $coupon !== null,
+                'code' => $coupon?->code,
+                'until' => $coupon?->expires_at ? local_time($coupon->expires_at, 'Y/m/d') : null,
+                'url' => $coupon?->menuUrl(),
+            ];
+        }
+
+        return [
+            'mode' => $play->mode, 'score' => $play->score, 'stars' => $play->stars, 'prize' => $prize,
+            'next' => self::nextPrizeDay($play->phone, $play->device),
+            'rank' => $play->finished_at ? self::rank($play->phone) : null,
+        ];
+    }
+
+    /** The first moment of the week on the board (it starts on Saturday), as a UTC instant. */
+    public static function weekStart(int $weeksAgo = 0): Carbon
+    {
+        return local_day_start(local_at()->startOfWeek(Carbon::SATURDAY)->subWeeks($weeksAgo)->toDateString());
+    }
+
+    /**
+     * The week's board: each guest's best finished round.
+     *
+     * @return Collection<int, array{name: string, full_name: string, phone: string, score: int}>
+     */
+    public static function board(int $limit = 10, int $weeksAgo = 0): Collection
+    {
+        $best = GamePlay::query()->whereNotNull('finished_at')->where('finished_at', '>=', self::weekStart($weeksAgo))
+            ->when($weeksAgo > 0, fn ($q) => $q->where('finished_at', '<', self::weekStart($weeksAgo - 1)))
+            ->where('score', '>', 0)->selectRaw('phone, max(score) as best, max(id) as last_id')->groupBy('phone')
+            ->orderByDesc('best')->orderBy('last_id')->limit($limit)->get();
+        $plays = GamePlay::query()->whereIn('id', $best->pluck('last_id'))->get()->keyBy('id');
+
+        return $best->map(fn ($row) => [
+            'name' => (string) $plays->get($row->last_id)?->publicName(), 'full_name' => (string) $plays->get($row->last_id)?->name,
+            'phone' => (string) $row->phone, 'score' => (int) $row->best,
+        ])->values()->toBase();
+    }
+
+    /** The guest's place on this week's board (null before a finished round with points). */
+    public static function rank(string $phone): ?int
+    {
+        $week = fn () => GamePlay::query()->whereNotNull('finished_at')->where('finished_at', '>=', self::weekStart());
+        $best = (int) $week()->where('phone', $phone)->max('score');
+        if ($best <= 0) {
+            return null;
+        }
+
+        return 1 + DB::query()->fromSub($week()->selectRaw('phone, max(score) as best')->groupBy('phone'), 'b')->where('best', '>', $best)->count();
+    }
+
+    /** The prizes a guest can see on the game's page: the real ones still left. */
+    public static function shownPrizes(): Collection
+    {
+        return GamePrize::query()->available()->where('kind', '!=', 'none')->orderBy('min_stars')->orderByDesc('weight')->get();
+    }
+
+    /** A first set of prizes for a restaurant that has none: small discounts, a better one for a good round. */
+    public static function addSuggestedPrizes(): void
+    {
+        foreach ([
+            ['label' => 'خصم 5% على طلبك الجاي', 'label_en' => '5% off your next order', 'kind' => 'percent', 'value' => 5, 'weight' => 40, 'min_stars' => 0],
+            ['label' => 'خصم 10% على طلبك الجاي', 'label_en' => '10% off your next order', 'kind' => 'percent', 'value' => 10, 'weight' => 25, 'min_stars' => 1],
+            ['label' => 'خصم 15% على طلبك الجاي', 'label_en' => '15% off your next order', 'kind' => 'percent', 'value' => 15, 'weight' => 10, 'min_stars' => 2],
+            ['label' => 'حظ أوفر المرة الجاية', 'label_en' => 'Better luck next time', 'kind' => 'none', 'value' => 0, 'weight' => 25, 'min_stars' => 0],
+        ] as $prize) {
+            GamePrize::query()->create($prize);
+        }
+    }
+}

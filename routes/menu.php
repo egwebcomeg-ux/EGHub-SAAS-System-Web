@@ -10,6 +10,7 @@ use App\Http\Controllers\Menu\CompanyPortalController;
 use App\Http\Controllers\Menu\CorporateVoucherController;
 use App\Http\Controllers\Menu\FeedbackController;
 use App\Http\Controllers\Menu\FunnelController;
+use App\Http\Controllers\Menu\GameController;
 use App\Http\Controllers\Menu\GeoController;
 use App\Http\Controllers\Menu\GiftController;
 use App\Http\Controllers\Menu\GroupOrderController;
@@ -207,6 +208,12 @@ Route::post('/wait', [WaitlistController::class, 'store'])->middleware('throttle
 Route::get('/wait/{token}', [WaitlistController::class, 'show'])->where('token', '[a-f0-9]{24}')->name('wait.show');
 Route::get('/wait/{token}/state', [WaitlistController::class, 'state'])->where('token', '[a-f0-9]{24}')->middleware('throttle:30,1')->name('wait.state');
 Route::post('/wait/{token}/leave', [WaitlistController::class, 'leave'])->where('token', '[a-f0-9]{24}')->middleware('throttle:10,1')->name('wait.leave');
+
+// «العب واكسب» (App\Services\Marketing\Games): the restaurant's game page, a round's start (name and mobile) and its end
+// (the score; the server decides the prize)
+Route::get('/play', [GameController::class, 'show'])->name('play');
+Route::post('/play/start', [GameController::class, 'start'])->middleware('throttle:20,1')->name('play.start');
+Route::post('/play/{token}/finish', [GameController::class, 'finish'])->where('token', '[a-f0-9]{24}')->middleware('throttle:30,1')->name('play.finish');
 
 // The restaurant's links page (menu, order, book, WhatsApp, socials, map, hours): what a QR can open instead of the menu
 Route::get('/links', [LinksController::class, 'show'])->middleware('page.cache:menu')->name('links');

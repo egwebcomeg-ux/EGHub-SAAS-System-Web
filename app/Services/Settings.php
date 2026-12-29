@@ -191,6 +191,13 @@ final class Settings
         'welcome_reward_enabled' => '0',
         'welcome_reward_type' => 'percent', // percent | amount | points
         'welcome_reward_value' => '10',
+        // «العب واكسب» (App\Services\Marketing\Games): the game on /play, how often a guest gets a prize round, how long
+        // a won voucher is good for, and what the first of the week's board is promised (handed over by the restaurant)
+        'game_enabled' => '0',
+        'game_kind' => 'catch',       // catch | run | tap
+        'game_every_days' => '7',     // 1 | 7 | 30
+        'game_voucher_days' => '14',
+        'game_top_prize' => '',
         // «اعزم صاحبك»: the gift for a friend's first online order and for the guest who invited (App\Services\Marketing\Referrals)
         'referral_enabled' => '0',
         'referral_type' => 'percent', // percent | amount

@@ -289,6 +289,10 @@
                     <button type="button" class="m-chip" data-branch-open>📍 <span class="max-w-40 truncate">{{ tr($branch->name, $branch->name_en) }}</span> <span aria-hidden="true">▾</span></button>
                 @endif
             @endif
+            @if (\App\Services\Marketing\Games::on())
+                {{-- «العب واكسب»: the restaurant's game (Menu\GameController) --}}
+                <a href="{{ route('menu.play') }}" class="m-primary inline-flex min-h-9 items-center gap-1 rounded-full px-3 text-sm font-bold" data-play-link>🎮 {{ __('Play & win') }}</a>
+            @endif
             <div class="ms-auto flex items-center gap-1.5" data-header-links>
                 <a href="{{ route('menu.about') }}" aria-label="{{ __('About the place') }}" title="{{ __('About the place') }}" data-about-link
                    class="m-hbtn"><svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></a>

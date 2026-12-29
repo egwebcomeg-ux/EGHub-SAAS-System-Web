@@ -33,6 +33,7 @@ use App\Http\Controllers\Dashboard\EmailVerificationController;
 use App\Http\Controllers\Dashboard\ExpensesController;
 use App\Http\Controllers\Dashboard\FeedbackController;
 use App\Http\Controllers\Dashboard\FollowUpController;
+use App\Http\Controllers\Dashboard\GameController;
 use App\Http\Controllers\Dashboard\HoldsController;
 use App\Http\Controllers\Dashboard\HomeController;
 use App\Http\Controllers\Dashboard\InventoryController;
@@ -424,6 +425,15 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         // «سجّل وخد …»: the gift on a guest's first online order (App\Services\Marketing\WelcomeReward)
         Route::post('/loyalty/welcome', [LoyaltyController::class, 'welcome'])->name('loyalty.welcome');
         Route::post('/loyalty/referral', [LoyaltyController::class, 'referral'])->name('loyalty.referral');
+        // «العب واكسب»: the game on the menu link, its prizes and what came out of it (App\Services\Marketing\Games)
+        Route::middleware('feature:customers')->group(function () {
+            Route::get('/game', [GameController::class, 'index'])->name('game');
+            Route::post('/game', [GameController::class, 'settings'])->name('game.settings');
+            Route::post('/game/prizes', [GameController::class, 'storePrize'])->name('game.prizes.store');
+            Route::post('/game/prizes/suggested', [GameController::class, 'suggested'])->name('game.prizes.suggested');
+            Route::post('/game/prizes/{prize}', [GameController::class, 'updatePrize'])->name('game.prizes.update');
+            Route::post('/game/prizes/{prize}/delete', [GameController::class, 'destroyPrize'])->name('game.prizes.destroy');
+        });
         // discount vouchers of the loyalty card: single, held by a guest, printed batches
         Route::get('/loyalty/vouchers', [VouchersController::class, 'index'])->name('vouchers');
         Route::post('/loyalty/vouchers', [VouchersController::class, 'store'])->name('vouchers.store');

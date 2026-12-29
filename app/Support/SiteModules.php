@@ -502,6 +502,7 @@ final class SiteModules
                     ['star', __('Membership tiers'), __('Silver, Gold, VIP by visits or spend; the tier’s discount comes off every order placed with the guest’s number, automatically.')],
                     ['users', __('Know your regulars'), __('See who comes back, how often, and what they like.')],
                     ['gift', __('Invite a friend'), __('Every guest has a link: the friend gets a discount on a first online order, and the guest gets a voucher once that order is counted.'), '2026-12-28'],
+                    ['gift', __('Play & win'), __('A short skill game on your own link, in your name and colours: the guest leaves a mobile, plays, and wins a voucher for the next order. You pick the game and the prizes.'), '2026-12-29'],
                 ],
                 'steps' => [
                     [__('Join with a number'), __('The guest gives a mobile number and gets the card on their phone.')],

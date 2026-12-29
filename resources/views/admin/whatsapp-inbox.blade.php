@@ -21,7 +21,7 @@
     <section class="card flex flex-col justify-between gap-3" data-inbox-auto-reply>
         <div class="min-w-0">
             <h2 class="section-title flex items-center gap-2">{{ __('Automatic answer') }}
-                <span @class(['badge', 'bg-emerald-100 text-emerald-800' => $autoReplyOn, 'bg-navy-100 text-navy-700' => ! $autoReplyOn])>{{ $autoReplyOn ? __('On') : __('Off') }}</span>
+                <span @class(['badge', 'bg-emerald-100 text-emerald-800' => $autoReplyOn, 'bg-navy-100 text-navy-700' => ! $autoReplyOn])>{{ $autoReplyOn ? __('Turned on') : __('Off') }}</span>
             </h2>
             <p class="muted mt-1 text-sm">{{ __('Answers prices and services from the live plans. It goes quiet when someone asks for the team or a person from the team answers.') }}</p>
             @if (! $assistantReady)<p class="mt-1 text-sm font-semibold text-red-700">{{ __('The assistant has no API key, so nothing is answered.') }}</p>@endif
