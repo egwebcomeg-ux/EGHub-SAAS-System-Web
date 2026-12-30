@@ -79,6 +79,8 @@ return [
     'google_places' => [
         'key' => env('GOOGLE_PLACES_KEY'),
         'import_limit' => (int) env('GOOGLE_PLACES_IMPORT_LIMIT', 50),
+        // the daily import over the ready-made areas (eghub:import-places): on unless switched off
+        'auto_import' => (bool) env('GOOGLE_PLACES_AUTO_IMPORT', true),
         'monthly_limit' => (int) env('GOOGLE_PLACES_MONTHLY_LIMIT', 900),
         'details_monthly_limit' => (int) env('GOOGLE_PLACES_DETAILS_MONTHLY_LIMIT', 900),
     ],

@@ -12,7 +12,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The restaurants list of the admin (admin.<domain>/tenants): search and filters, all in SQL (subqueries, never a
+ * The restaurants list of the admin (admin.<domain>/tenants): search, filters and the plan and type chips, all in SQL (subqueries, never a
  * query per row). The business type is the restaurant's `business_type` setting (tenant_settings), a missing or
  * unknown one counting as the default (cafe), as App\Support\BusinessType reads it. "Paid" is
  * Entitlements::isPaid(): an active subscription on a plan other than Free.
@@ -64,7 +64,7 @@ final class AdminTenantSearch
      * @param  array<string, string>  $f
      * @return Builder<Tenant>
      */
-    public function query(array $f, bool $withType = true): Builder
+    public function query(array $f, bool $withType = true, bool $withPlan = true): Builder
     {
         $query = Tenant::query()->select('tenants.*');
         $q = $f['q'];
@@ -86,7 +86,7 @@ final class AdminTenantSearch
         if ($withType && $f['type'] !== '') {
             $this->whereType($query, $f['type']);
         }
-        if ($f['plan'] !== '') {
+        if ($withPlan && $f['plan'] !== '') {
             $query->whereHas('subscription.plan', fn ($p) => $p->where('code', $f['plan']));
         }
         if ($f['paid'] !== '') {
@@ -148,6 +148,21 @@ final class AdminTenantSearch
         $counts[BusinessType::DEFAULT] = max(0, $total - array_sum($counts));
 
         return $counts;
+    }
+
+    /**
+     * How many places are on each plan, by the plan's code, among those that match the other filters (the plan chips
+     * above the table): one query. A plan nobody is on is not in the answer.
+     *
+     * @param  array<string, string>  $f
+     * @return array<string, int>
+     */
+    public function planCounts(array $f): array
+    {
+        return DB::table('subscriptions')->join('plans', 'plans.id', '=', 'subscriptions.plan_id')
+            ->whereIn('subscriptions.tenant_id', $this->query($f, true, false)->select('tenants.id'))
+            ->groupBy('plans.code')->selectRaw('plans.code as code, count(*) as n')->pluck('n', 'code')
+            ->map(fn ($n) => (int) $n)->all();
     }
 
     /**

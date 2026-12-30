@@ -11,6 +11,7 @@ use App\Models\Prospect;
 use App\Models\SalesTarget;
 use App\Services\Crm\CallScript;
 use App\Services\Crm\GooglePlacesSearch;
+use App\Services\Crm\PlaceAutoImport;
 use App\Services\Crm\PlaceImporter;
 use App\Services\Crm\ProspectContacts;
 use App\Services\Crm\TeamStats;
@@ -182,6 +183,70 @@ class CrmFieldSalesTest extends TenantTestCase
         Http::assertSent(fn ($request) => $request->hasHeader('X-Goog-Api-Key', 'test-key') && str_contains($request->header('X-Goog-FieldMask')[0], 'nationalPhoneNumber'));
         // 1 cafe page + 3 pages of the full box + 4 quarters
         $this->assertSame(8, GooglePlacesSearch::usedThisMonth());
+    }
+
+    public function test_the_daily_import_spends_an_even_share_a_day_and_goes_on_where_it_stopped(): void
+    {
+        $this->travelTo('2026-06-21 10:00:00');
+        $place = fn (string $id) => ['id' => $id, 'displayName' => ['text' => "مكان $id"], 'types' => ['cafe'], 'nationalPhoneNumber' => ''];
+        $calls = 0;
+        Http::fake(['places.googleapis.com/*' => function () use (&$calls, $place) {
+            $calls++;
+
+            return Http::response(['places' => [$place("p$calls")]]);
+        }]);
+        $import = app(PlaceAutoImport::class);
+        // no key: nothing is asked
+        $this->assertNull($import->run());
+        $this->assertSame(0, $calls);
+
+        // 60 left of the month over its last 10 days: 6 requests a day. A search may need three, so one is not begun with
+        // fewer left: four searches of one request each today
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 60]);
+        $this->assertSame(6, PlaceAutoImport::today());
+        $first = $import->run();
+        $this->assertSame([4, 4], [$first['requests'], $first['added']]);
+        $this->assertSame(4, GooglePlacesSearch::usedThisMonth());
+        // three searches an area (restaurants, cafes, sweets): the first area done, the second begun, never Tanta first
+        $status = PlaceAutoImport::status();
+        $this->assertSame([1, 'زفتى'], [$status['done'], $status['area']]);
+        $this->assertSame(0, Prospect::query()->where('city', 'طنطا')->count());
+        $this->assertSame(['الغربية'], Prospect::query()->distinct()->pluck('governorate')->all());
+
+        // the next day goes on from the search it stopped before, and no search is paid for twice
+        $this->travelTo('2026-06-22 10:00:00');
+        $this->assertSame(7, PlaceAutoImport::today());
+        $this->assertSame(5, $import->run()['requests']);
+        $this->assertSame(3, PlaceAutoImport::status()['done']);
+        $this->assertSame(9, Prospect::query()->where('source', 'google')->count());
+
+        // a month's limit already spent by hand leaves nothing for the day
+        config(['services.google_places.monthly_limit' => 12]);
+        $this->assertNull($import->run());
+        $this->assertSame(9, $calls);
+        // switched off
+        config(['services.google_places.monthly_limit' => 600, 'services.google_places.auto_import' => false]);
+        $this->assertNull($import->run());
+    }
+
+    public function test_the_daily_import_keeps_what_is_left_of_a_full_area_for_the_next_day(): void
+    {
+        $this->travelTo('2026-06-30 10:00:00');
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 4]);
+        $n = 0;
+        // every search fills Google's 60 places over three pages, so its box is cut in four
+        Http::fake(['places.googleapis.com/*' => function () use (&$n) {
+            $n++;
+            $places = array_map(fn (int $i) => ['id' => "f$n-$i", 'displayName' => ['text' => "كافيه $n $i"], 'types' => ['cafe']], range(1, 20));
+
+            return Http::response(['places' => $places] + ($n % 3 === 0 ? [] : ['nextPageToken' => 'more']));
+        }]);
+        $run = app(PlaceAutoImport::class)->run();
+        // four requests left: one whole search of three pages, and not a fourth request for half a search
+        $this->assertSame([3, 60], [$run['requests'], $run['added']]);
+        $status = PlaceAutoImport::status();
+        $this->assertSame([0, 'كفر الزيات'], [$status['done'], $status['area']]);
+        $this->actingAs($this->admin('owner', 'Owner'), 'admin')->get($this->adminUrl('/crm/import'))->assertOk()->assertSee('data-auto-import', false);
     }
 
     public function test_the_google_import_stops_at_the_monthly_limit_and_needs_a_key(): void

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Prospect;
 use App\Services\Crm\GooglePlacesSearch;
+use App\Services\Crm\PlaceAutoImport;
 use App\Services\Crm\PlaceImporter;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class ProspectImportController extends Controller
             'googleReady' => GooglePlacesSearch::isConfigured(),
             'googleUsed' => GooglePlacesSearch::usedThisMonth(),
             'googleLimit' => (int) config('services.google_places.monthly_limit'),
+            'auto' => PlaceAutoImport::status(),
             'total' => Prospect::query()->count(),
             'bySource' => Prospect::query()->selectRaw('source, count(*) as n')->groupBy('source')->pluck('n', 'source'),
         ]);

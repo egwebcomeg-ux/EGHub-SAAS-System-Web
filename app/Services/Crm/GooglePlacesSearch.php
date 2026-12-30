@@ -11,7 +11,7 @@ use RuntimeException;
  * Finds places inside a box on Google Maps (Places API Text Search, key GOOGLE_PLACES_KEY). One search gives at most
  * 60 places, so a box that fills them is cut into four and searched again. Google bills every page, so one import and
  * one calendar month each have a limit of requests (config services.google_places): at a limit the search stops and
- * keeps what it found. The website of a place comes with the search (same price as its phone number); for a place
+ * keeps what it found. The daily import (App\Services\Crm\PlaceAutoImport) does the same search in steps with walk(). The website of a place comes with the search (same price as its phone number); for a place
  * imported before that it is asked one place at a time (Place Details, its own monthly limit).
  */
 final class GooglePlacesSearch
@@ -111,6 +111,88 @@ final class GooglePlacesSearch
         }
 
         return ['places' => array_values($places), 'stopped' => $stopped];
+    }
+
+    /**
+     * The searches a box starts with, one per category: what walk() takes and gives back.
+     *
+     * @param  array{0: float, 1: float, 2: float, 3: float}  $box
+     * @param  list<string>  $categories
+     * @return list<array{0: string, 1: array{0: float, 1: float, 2: float, 3: float}}>
+     */
+    public static function searchesFor(array $box, array $categories): array
+    {
+        return array_map(fn (string $category) => [$category, $box], array_values(array_intersect(array_keys(self::QUERIES), $categories)));
+    }
+
+    /**
+     * The same search in steps, for the daily import: takes searches off the front of $queue while $budget requests
+     * last, and gives back what is left to do another day (a full box adds its four quarters to the end). A search
+     * needs up to three requests and is not started with fewer left, so none is paid for twice. It stops for the
+     * day when Google stops answering or the month's limit is reached.
+     *
+     * @param  list<array{0: string, 1: array{0: float, 1: float, 2: float, 3: float}}>  $queue
+     * @param  list<string>  $categories
+     * @return array{places: list<array<string, mixed>>, queue: list<array{0: string, 1: array{0: float, 1: float, 2: float, 3: float}}>, requests: int, stopped: bool}
+     */
+    public function walk(array $queue, int $budget, array $categories): array
+    {
+        $key = (string) config('services.google_places.key');
+        $pages = (int) ceil(self::MOST_PER_SEARCH / self::PAGE_SIZE);
+        $places = [];
+        $requests = 0;
+        $stopped = false;
+        while ($key !== '' && $queue !== [] && ! $stopped && $budget - $requests >= $pages) {
+            [$category, $area] = $queue[0];
+            $pageToken = null;
+            $found = 0;
+            $rows = [];
+            do {
+                $page = $this->useOneRequest() ? $this->quietPage($key, self::QUERIES[$category], $area, $pageToken) : null;
+                if ($page === null) {
+                    $stopped = true;
+                    break;
+                }
+                $requests++;
+                foreach ((array) ($page['places'] ?? []) as $place) {
+                    $found++;
+                    $id = (string) ($place['id'] ?? '');
+                    $row = $id === '' ? null : $this->row($place, $category);
+                    if ($row !== null && in_array($row['category'], $categories, true)) {
+                        $rows[$id] = $row;
+                    }
+                }
+                $pageToken = $page['nextPageToken'] ?? null;
+            } while ($pageToken !== null);
+            if ($stopped) {
+                // the search stays first in the queue and is done again whole another day
+                break;
+            }
+            array_shift($queue);
+            $places += $rows;
+            if ($found >= self::MOST_PER_SEARCH) {
+                foreach ($this->quarters($area) as $quarter) {
+                    $queue[] = [$category, $quarter];
+                }
+            }
+        }
+
+        return ['places' => array_values($places), 'queue' => array_values($queue), 'requests' => $requests, 'stopped' => $stopped];
+    }
+
+    /**
+     * A page for the daily import: null whatever goes wrong, the run tries again another day.
+     *
+     * @param  array{0: float, 1: float, 2: float, 3: float}  $box
+     * @return array<string, mixed>|null
+     */
+    private function quietPage(string $key, string $text, array $box, ?string $pageToken): ?array
+    {
+        try {
+            return $this->page($key, $text, $box, $pageToken, true);
+        } catch (RuntimeException) {
+            return null;
+        }
     }
 
     /**

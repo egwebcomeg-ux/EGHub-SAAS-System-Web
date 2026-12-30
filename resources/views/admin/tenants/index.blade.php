@@ -8,6 +8,11 @@
     // the chips keep every other filter and change only the business type (back to page 1)
     $chipUrl = fn (string $type) => route('admin.tenants', array_filter([...collect($f)->except('type')->all(), 'type' => $type], fn ($v) => $v !== '' && $v !== 'newest'));
     $allCount = array_sum($typeCounts);
+    // the same for the plan chips
+    $planUrl = fn (string $plan) => route('admin.tenants', array_filter([...collect($f)->except('plan')->all(), 'plan' => $plan], fn ($v) => $v !== '' && $v !== 'newest'));
+    $chip = 'inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold';
+    $chipOn = 'border-navy-800 bg-navy-800 text-white';
+    $chipOff = 'border-navy-200 bg-white text-navy-700 hover:bg-navy-50';
 @endphp
 <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
     <div>
@@ -22,6 +27,18 @@
         @endif
     </div>
 </div>
+
+{{-- plans: the places on each plan among those that match the other filters --}}
+<nav class="-mx-1 mb-2 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="{{ __('Plan') }}" data-plan-chips>
+    <a href="{{ $planUrl('') }}" @class([$chip, $chipOn => $f['plan'] === '', $chipOff => $f['plan'] !== ''])>
+        {{ __('All plans') }} <span class="tabular-nums opacity-80">{{ number_format(array_sum($planCounts)) }}</span>
+    </a>
+    @foreach ($plans as $p)
+        <a href="{{ $planUrl($p->code) }}" data-plan-chip="{{ $p->code }}" @class([$chip, $chipOn => $f['plan'] === $p->code, $chipOff => $f['plan'] !== $p->code])>
+            {{ $p->displayName() }} <span class="tabular-nums opacity-80">{{ number_format($planCounts[$p->code] ?? 0) }}</span>
+        </a>
+    @endforeach
+</nav>
 
 {{-- business types: how many places of each match the other filters --}}
 <nav class="-mx-1 mb-3 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="{{ __('Business type') }}" data-type-chips>
@@ -40,6 +57,7 @@
 
 <form class="card mb-4 grid gap-3" method="get" action="{{ route('admin.tenants') }}" data-tenant-filters>
     @if ($f['type'] !== '')<input type="hidden" name="type" value="{{ $f['type'] }}">@endif
+    @if ($f['plan'] !== '')<input type="hidden" name="plan" value="{{ $f['plan'] }}">@endif
     <div class="flex flex-col gap-2 sm:flex-row">
         <input class="field flex-1" type="search" name="q" value="{{ $f['q'] }}" placeholder="{{ __('Name, link, email, mobile or domain') }}" aria-label="{{ __('Search') }}">
         <div class="flex gap-2">
@@ -50,12 +68,6 @@
         </div>
     </div>
     <div class="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
-        <label class="grid gap-1 text-xs font-semibold text-navy-600">{{ __('Plan') }}
-            <select class="field" name="plan">
-                <option value="">{{ __('All plans') }}</option>
-                @foreach ($plans as $p)<option value="{{ $p->code }}" @selected($f['plan'] === $p->code)>{{ $p->displayName() }}</option>@endforeach
-            </select>
-        </label>
         <label class="grid gap-1 text-xs font-semibold text-navy-600">{{ __('Status') }}
             <select class="field" name="status">
                 <option value="">{{ __('All statuses') }}</option>

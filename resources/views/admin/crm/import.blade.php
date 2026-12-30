@@ -44,6 +44,13 @@
     @error('categories')<p class="field-error">{{ $message }}</p>@enderror
     @if ($googleReady)
         <p class="text-xs text-navy-500">{{ __('Google Maps requests this month: :used of :limit.', ['used' => number_format($googleUsed), 'limit' => number_format($googleLimit)]) }}</p>
+        @if ($auto['on'])
+            <p class="text-xs text-navy-500" data-auto-import>
+                {{ __('Daily import is on: :done of :areas areas done, :today requests a day.', ['done' => number_format($auto['done']), 'areas' => number_format($auto['areas']), 'today' => number_format($auto['today'])]) }}
+                @if ($auto['area']){{ __('Now on: :area.', ['area' => $auto['area']]) }}@endif
+                @if ($auto['last']){{ __('Last run :when: :area, :added new places.', ['when' => local_at($auto['last']['at'])->format('Y-m-d H:i'), 'area' => $auto['last']['area'], 'added' => number_format($auto['last']['added'])]) }}@endif
+            </p>
+        @endif
     @else
         <p class="text-xs text-navy-500">{{ __('Google import is not set up yet.') }}</p>
     @endif

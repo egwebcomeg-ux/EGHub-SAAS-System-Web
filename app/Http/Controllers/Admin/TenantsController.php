@@ -53,6 +53,7 @@ class TenantsController extends Controller
             'filters' => $filters,
             'filtered' => AdminTenantSearch::isFiltered($filters),
             'typeCounts' => $search->typeCounts($filters),
+            'planCounts' => $search->planCounts($filters),
             'types' => AdminTenantSearch::typesOf($tenants->pluck('id')),
             'plans' => Plan::query()->orderBy('sort_order')->get(['id', 'code', 'name', 'name_en']),
         ]);

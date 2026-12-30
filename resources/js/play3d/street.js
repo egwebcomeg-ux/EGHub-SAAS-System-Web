@@ -8,9 +8,9 @@
  * car or the gate knocks the runner back.
  *
  * The look: the street is lit as it is outside, by the phone's clock, and stays so for the whole round (day; a warm
- * hour before sunset; after it the blue hour, with the street lamps on, a cone of light under each and two moving
- * lights on the nearest lamps); the road is wet asphalt (a normal map, and the street mirrored in it on a phone that
- * can afford it); cars are painted metal and glass that reflect.
+ * hour before sunset; after it the blue hour, with the street lamps on). The road is plain asphalt with a grain:
+ * nothing is mirrored in it, no cone of light hangs over it and no light moves across it, because each of those
+ * read as something on the road while playing. Cars are painted metal and glass that reflect.
  *
  * The scoring is that of the flat version in play.js: 2 points a second on the road, food 2, a star 5. The sprint
  * button (held, while its energy lasts: 3 seconds, 6 to fill again) makes the road half as fast again and its points
@@ -20,11 +20,9 @@ import {
     BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
     InstancedMesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Color,
 } from 'three';
-import { PointLight } from 'three';
-import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { model, models } from './models.js';
-import { beam, between, bumps, clamp, fitText, lambert, lerp, mesh, part, pick, smooth, standard, texture } from './stage.js';
+import { between, bumps, clamp, fitText, lambert, lerp, mesh, part, pick, smooth, standard, texture } from './stage.js';
 
 const ROAD_W = 5.4;
 const ROAD_L = 136;
@@ -172,15 +170,11 @@ export function street(stage, { food, gold, heart, tone }) {
         }
     });
     roadGrain.repeat.copy(roadMap.repeat);
-    // wet asphalt: a little see-through, with the street mirrored underneath (the mirror is dropped on a slow phone)
-    const roadMaterial = standard(0xffffff, { map: roadMap, normalMap: roadGrain, roughness: 0.6, envMapIntensity: 0.3, transparent: true, opacity: 0.94 });
+    const roadMaterial = standard(0xffffff, { map: roadMap, normalMap: roadGrain, roughness: 0.75, envMapIntensity: 0.2 });
     roadMaterial.normalScale.set(0.22, 0.22);
     const road = mesh(new PlaneGeometry(ROAD_W, ROAD_L), roadMaterial, 0, 0.012, -ROAD_L / 2 + 14);
     road.rotation.x = -Math.PI / 2;
-    const mirror = new Reflector(new PlaneGeometry(ROAD_W, ROAD_L), { textureWidth: 512, textureHeight: 512, clipBias: 0.003, color: 0x6a7078 });
-    mirror.rotation.x = -Math.PI / 2;
-    mirror.position.set(0, 0, road.position.z);
-    scene.add(road, mirror);
+    scene.add(road);
     const walkMaterial = lambert(0xe2d8c2);
     [-1, 1].forEach((side) => scene.add(mesh(new BoxGeometry(2.6, 0.22, ROAD_L), walkMaterial, side * (ROAD_W / 2 + 1.3), 0.11, road.position.z)));
     const ground = mesh(new PlaneGeometry(90, ROAD_L), lambert(0x8d8a7c), 0, -0.03, road.position.z);
@@ -411,22 +405,13 @@ export function street(stage, { food, gold, heart, tone }) {
     const posts = new InstancedMesh(post, standard(0x3a3f47, { metalness: 0.7, roughness: 0.45 }), L_COUNT * 2);
     const bulbMaterial = new MeshBasicMaterial({ color: 0x555555, toneMapped: false });
     const bulbs = new InstancedMesh(new SphereGeometry(0.11, 10, 8), bulbMaterial, L_COUNT * 2);
-    const coneMaterial = beam(0xffd9a0, 0);
-    const cones = new InstancedMesh(new ConeGeometry(1.25, 4.1, 18, 1, true).translate(0, -2.05, 0), coneMaterial, L_COUNT * 2);
-    posts.frustumCulled = bulbs.frustumCulled = cones.frustumCulled = false;
-    scene.add(posts, bulbs, cones);
+    posts.frustumCulled = bulbs.frustumCulled = false;
+    scene.add(posts, bulbs);
     const lamps = [];
     [-1, 1].forEach((side) => {
         for (let i = 0; i < L_COUNT; i++) {
             lamps.push({ side, z: 6 - i * L_SPACE - (side > 0 ? L_SPACE / 2 : 0) });
         }
-    });
-    // the two lamps nearest ahead light the road and the runner for real
-    const glows = [0, 1].map(() => {
-        const light = new PointLight(0xffd09a, 0, 17, 1.8);
-        scene.add(light);
-
-        return light;
     });
     const BULB = [new Color(0x555555), new Color(0xfff0c8)];
     let evening = -1;
@@ -439,14 +424,12 @@ export function street(stage, { food, gold, heart, tone }) {
         evening = n;
         n < 0.5 ? sky.lerpColors(SKY[0], SKY[1], n * 2) : sky.lerpColors(SKY[1], SKY[2], n * 2 - 1);
         scene.fog.color.copy(sky);
-        air.intensity = lerp(1.7, 0.8, n);
+        air.intensity = lerp(1.7, 0.95, n);
         sun.intensity = lerp(1.7, 0.3, n);
         sun.color.lerpColors(SUN[0], SUN[1], Math.min(1, n * 2));
         const lit = clamp(n * 2 - 0.5, 0, 1);
         bulbMaterial.color.lerpColors(BULB[0], BULB[1], lit);
-        coneMaterial.opacity = stage.quality.high ? lit * 0.07 : 0;
-        glows.forEach((light) => { light.intensity = lit * 38; });
-        roadMaterial.envMapIntensity = lerp(0.35, 0.08, n);
+        roadMaterial.envMapIntensity = lerp(0.2, 0.06, n);
         stage.grade(`saturate(${(1.08 - n * 0.04).toFixed(2)}) contrast(${(1.03 + n * 0.04).toFixed(2)})`, lerp(1, 1.2, n));
     };
     const scroll = (by) => {
@@ -466,10 +449,8 @@ export function street(stage, { food, gold, heart, tone }) {
             dummy.position.set(x - lamp.side * 0.9, 4.36, lamp.z);
             dummy.updateMatrix();
             bulbs.setMatrixAt(i, dummy.matrix);
-            cones.setMatrixAt(i, dummy.matrix);
         });
-        posts.instanceMatrix.needsUpdate = bulbs.instanceMatrix.needsUpdate = cones.instanceMatrix.needsUpdate = true;
-        [...lamps].sort((a, b) => Math.abs(a.z + 7) - Math.abs(b.z + 7)).slice(0, 2).forEach((lamp, i) => glows[i].position.set(lamp.side * (ROAD_W / 2 - 0.5), 4.1, lamp.z));
+        posts.instanceMatrix.needsUpdate = bulbs.instanceMatrix.needsUpdate = true;
         buildings.forEach((b) => {
             b.group.position.z += by;
             if (b.group.position.z > 20) {
@@ -932,17 +913,7 @@ export function street(stage, { food, gold, heart, tone }) {
                     camera.fov = wide;
                     camera.updateProjectionMatrix();
                 }
-                if (mirror.visible !== stage.quality.high) {
-                    // the lamps' cones go with the costly parts
-                    evening = -1;
-                }
                 dusk(light);
-                if (mirror.visible !== stage.quality.high) {
-                    mirror.visible = stage.quality.high;
-                    roadMaterial.transparent = stage.quality.high;
-                    roadMaterial.opacity = stage.quality.high ? 0.94 : 1;
-                    roadMaterial.needsUpdate = true;
-                }
                 const up = height();
                 // 0 → 1 → 0 through a slide, and through a fall into a manhole
                 const low = slide > 0 ? Math.min(1, Math.min(SLIDE - slide, slide) * 7) : 0;

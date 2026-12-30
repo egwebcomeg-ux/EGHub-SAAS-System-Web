@@ -61,6 +61,26 @@ class AdminTenantFiltersTest extends TenantTestCase
         $this->assertSame(1, $this->actingAs($this->admin, 'admin')->get($this->adminUrl('/tenants?plan=basic'))->viewData('typeCounts')['cafe']);
     }
 
+    public function test_plan_chips_count_the_places_of_each_plan_within_the_other_filters(): void
+    {
+        $this->place('free-a', 'free');
+        $this->place('free-b', 'free', type: 'restaurant');
+        $this->place('pro-a', 'pro', type: 'restaurant');
+        $this->place('basic-a', 'basic');
+
+        $page = $this->actingAs($this->admin, 'admin')->get($this->adminUrl('/tenants'))->assertOk();
+        $this->assertSame(['basic' => 1, 'free' => 2, 'pro' => 1], collect($page->viewData('planCounts'))->sortKeys()->all());
+        $page->assertSee('data-plan-chip="free"', false)->assertSee('data-plan-chip="pro"', false);
+        $this->assertSame(['free-a', 'free-b'], $this->listed(['plan' => 'free']));
+
+        // a picked plan does not change its own chips; another filter does
+        $picked = $this->actingAs($this->admin, 'admin')->get($this->adminUrl('/tenants?plan=free'));
+        $this->assertSame(['basic' => 1, 'free' => 2, 'pro' => 1], collect($picked->viewData('planCounts'))->sortKeys()->all());
+        $typed = $this->actingAs($this->admin, 'admin')->get($this->adminUrl('/tenants?type=restaurant'));
+        $this->assertSame(['free' => 1, 'pro' => 1], collect($typed->viewData('planCounts'))->sortKeys()->all());
+        $this->assertSame(['free-b'], $this->listed(['plan' => 'free', 'type' => 'restaurant']));
+    }
+
     public function test_filters_by_plan_status_paid_hidden_and_date(): void
     {
         $this->place('paid-a', 'pro');

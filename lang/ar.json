@@ -8313,5 +8313,8 @@
     "Cupcake": "كب كيك",
     "Cookie": "كوكيز",
     "What the guest collects in the game": "الأصناف اللي الضيف بيلمّها في اللعبة",
-    "Pick what you sell, three or more is best. With nothing picked the game picks by your kind of business.": "اختار اللي بتبيعه، ويفضّل 3 أصناف أو أكتر. لو ما اخترتش حاجة اللعبة بتختار على حسب نوع نشاطك."
+    "Pick what you sell, three or more is best. With nothing picked the game picks by your kind of business.": "اختار اللي بتبيعه، ويفضّل 3 أصناف أو أكتر. لو ما اخترتش حاجة اللعبة بتختار على حسب نوع نشاطك.",
+    "Daily import is on: :done of :areas areas done, :today requests a day.": "الاستيراد اليومي شغال: خلص :done من :areas منطقة، و:today طلب في اليوم.",
+    "Now on: :area.": "دلوقتي في: :area.",
+    "Last run :when: :area, :added new places.": "آخر تشغيل :when: :area، و:added مكان جديد."
 }

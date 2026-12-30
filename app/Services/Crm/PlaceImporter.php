@@ -221,6 +221,17 @@ final class PlaceImporter
     }
 
     /**
+     * Keeps what the daily import found in an area (App\Services\Crm\PlaceAutoImport).
+     *
+     * @param  list<array<string, mixed>>  $places  rows of GooglePlacesSearch
+     * @return array{found: int, added: int, skipped: int}
+     */
+    public function keepGoogle(array $places, string $city, string $governorate): array
+    {
+        return $this->store(array_map(fn (array $row) => [...$row, 'city' => $city, 'governorate' => $governorate], $places), 'google', null);
+    }
+
+    /**
      * Imports a CSV file: a header row naming the columns (name, phone, address, category, lat, lng, city, area,
      * governorate; Google Maps exports' title / phoneNumber / latitude / longitude work too).
      *

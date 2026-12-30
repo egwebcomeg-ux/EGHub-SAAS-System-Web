@@ -10,6 +10,7 @@ use App\Models\TenantSetting;
 use App\Notifications\ScheduledTaskFailed;
 use App\Notifications\WhatsAppTemplatesChanged;
 use App\Services\Corporate\CorporateBookings;
+use App\Services\Crm\PlaceAutoImport;
 use App\Services\Crm\ProspectContacts;
 use App\Services\Entitlements;
 use App\Services\ErrorAlert;
@@ -186,6 +187,11 @@ Artisan::command('eghub:prospect-contacts {--limit=30 : Places per step in one r
     $this->info("asked Google: {$r['asked']} · websites: {$r['websites']} · sites read: {$r['read']} · emails: {$r['emails']}");
 })->purpose('Sales places: ask Google Maps for the website of places imported without one, and read an email from each website');
 Schedule::command('eghub:prospect-contacts')->dailyAt('05:10')->withoutOverlapping(30);
+Artisan::command('eghub:import-places', function (PlaceAutoImport $import) {
+    $run = $import->run();
+    $this->info($run === null ? 'eghub:import-places: nothing to do' : "eghub:import-places: {$run['area']}, {$run['requests']} request(s), {$run['added']} added of {$run['found']} found");
+})->purpose('Imports the share of a day of restaurants, cafes and sweets shops from Google Maps, area after area, inside the limit of the month');
+Schedule::command('eghub:import-places')->dailyAt('04:40')->withoutOverlapping(60);
 // jobs waiting too long mean the queue is stuck: orders' messages and emails are not going out
 Schedule::call(function () {
     $oldest = DB::table('jobs')->min('created_at');
