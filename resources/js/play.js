@@ -272,7 +272,8 @@ function start(root) {
     });
 
     // ───────────────────────────── the engine ─────────────────────────────
-    const FOOD = cfg.cafe ? ['☕', '🥐', '🍩', '🧁', '🍪'] : ['🍔', '🍕', '🍟', '🌯', '🍗'];
+    // what the restaurant picked to be collected, or what goes with its kind of business
+    const FOOD = cfg.food?.length ? cfg.food : cfg.cafe ? ['☕', '🥐', '🍩', '🧁', '🍪'] : ['🍔', '🍕', '🍟', '🌯', '🍗'];
     const GOLD = '⭐';
     const BAD = '🌶️';
     const HEART = '❤️';

@@ -51,6 +51,19 @@
                 @endforeach
             </div>
             <p class="text-xs text-navy-500">{{ __('“Try it” opens the game for you only, on or off: nothing is recorded and no prize comes out.') }}</p>
+            <fieldset>
+                <legend class="field-label">{{ __('What the guest collects in the game') }}</legend>
+                <div class="flex flex-wrap gap-2">
+                    @foreach (\App\Services\Marketing\Games::itemNames() as $key => $name)
+                        <label class="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-navy-100 px-3 text-sm font-bold has-[:checked]:border-brand-500 has-[:checked]:bg-brand-50">
+                            <input type="checkbox" name="game_items[]" value="{{ $key }}" class="size-4" @checked(in_array($key, old('game_items', \App\Services\Marketing\Games::items()), true))>
+                            <span aria-hidden="true">{{ \App\Services\Marketing\Games::ITEMS[$key] }}</span> {{ $name }}
+                        </label>
+                    @endforeach
+                </div>
+                @error('game_items.*')<div class="field-error">{{ $message }}</div>@enderror
+                <p class="mt-1 text-xs text-navy-500">{{ __('Pick what you sell, three or more is best. With nothing picked the game picks by your kind of business.') }}</p>
+            </fieldset>
             <div class="grid gap-3 sm:grid-cols-3">
                 <div>
                     <label class="field-label" for="g-every">{{ __('A prize round for each mobile') }}</label>

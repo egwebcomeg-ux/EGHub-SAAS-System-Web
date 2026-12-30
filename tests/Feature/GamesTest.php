@@ -262,4 +262,23 @@ class GamesTest extends TenantTestCase
         $foreign = $this->prize($b);
         $this->actingAs($this->owner($a))->post($this->dashUrl('/game'), ['game_kind' => 'invade', 'game_every_days' => 7, 'game_voucher_days' => 14, 'game_month_prize_id' => $foreign->id])->assertSessionHasErrors('game_month_prize_id');
     }
+
+    public function test_a_restaurant_picks_what_is_collected_in_its_game(): void
+    {
+        $a = $this->restaurant('grill-a', 'business');
+        $this->turnOn($a);
+        $this->prize($a);
+        // nothing picked: the game goes by the kind of business
+        $this->assertSame([], $this->as($a, fn () => Games::items()));
+        $this->get($this->pathUrl('grill-a', 'play'))->assertOk()->assertViewHas('config', fn (array $config) => $config['food'] === []);
+
+        $this->turnOn($a, ['game_items' => ['sausage', 'kofta', 'burger']]);
+        $this->assertSame(['burger', 'kofta', 'sausage'], $this->as($a, fn () => Games::items()));
+        $this->get($this->pathUrl('grill-a', 'play'))->assertOk()->assertViewHas('config', fn (array $config) => $config['food'] === ['🍔', '🍢', '🌭']);
+        $this->actingAs($this->owner($a))->get($this->dashUrl('/game'))->assertOk()->assertSee('name="game_items[]" value="kofta"', false);
+
+        $this->actingAs($this->owner($a))->post($this->dashUrl('/game'), ['game_kind' => 'catch', 'game_every_days' => 7, 'game_voucher_days' => 14, 'game_items' => ['sushi']])
+            ->assertSessionHasErrors('game_items.0');
+        $this->assertSame(['burger', 'kofta', 'sausage'], $this->as($a, fn () => Games::items()));
+    }
 }

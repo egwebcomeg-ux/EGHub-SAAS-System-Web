@@ -6,9 +6,11 @@
 import {
     ConeGeometry, CylinderGeometry, ExtrudeGeometry, Group, Shape, SphereGeometry, TorusGeometry,
 } from 'three';
-import { lambert, mesh, part } from './stage.js';
+import { lambert, mesh, part, standard } from './stage.js';
 
 const glow = (color, strength = 0.22) => lambert(color, { emissive: color, emissiveIntensity: strength });
+/** Grilled or glazed: it catches the light, and still reads against a dark background. */
+const glazed = (color, roughness = 0.42) => standard(color, { roughness, envMapIntensity: 0.55, emissive: color, emissiveIntensity: 0.16 });
 const tilt = (object, x = 0, y = 0, z = 0) => {
     object.rotation.set(x, y, z);
 
@@ -72,6 +74,69 @@ const MAKE = {
             mesh(new SphereGeometry(0.085, 8, 6), lambert(0xfff6e6), 0.06, -0.58, 0),
         );
         g.add(tilt(leg, 0, 0, -0.5));
+    },
+    // kofta on a skewer: three fingers of grilled mince with the marks of the grill, a little parsley
+    '🍢'(g) {
+        const skewer = new Group();
+        const meat = glazed(0x7a4424);
+        const mark = lambert(0x2e1a0e);
+        skewer.add(
+            mesh(new CylinderGeometry(0.022, 0.022, 1.24, 8), standard(0xd9dde2, { roughness: 0.25, metalness: 0.9 }), 0, 0, 0),
+            mesh(new TorusGeometry(0.06, 0.018, 6, 12), standard(0xd9dde2, { roughness: 0.25, metalness: 0.9 }), 0, 0.66, 0),
+        );
+        [-0.34, -0.02, 0.3].forEach((y, i) => {
+            const finger = squash(mesh(new SphereGeometry(0.15, 14, 10), meat, 0, y, 0), 1 + (i % 2) * 0.08, 1.05, 1);
+            skewer.add(finger);
+            [-0.07, 0, 0.07].forEach((at) => skewer.add(tilt(mesh(new TorusGeometry(0.152, 0.012, 5, 14), mark, 0, y + at, 0), Math.PI / 2 + 0.25, 0, 0)));
+        });
+        skewer.add(squash(mesh(new SphereGeometry(0.06, 8, 6), glow(0x3f9e55), 0.1, -0.5, 0.1), 1.4, 0.5, 1), squash(mesh(new SphereGeometry(0.05, 8, 6), glow(0x4fb565), -0.11, 0.12, 0.11), 1.3, 0.5, 1));
+        g.add(tilt(skewer, 0, 0, -0.62));
+    },
+    // hawawshi: a half and a quarter of baladi bread, toasted, the spiced mince showing at the cut
+    '🥙'(g) {
+        const bread = glazed(0xc98f45, 0.6);
+        const toast = lambert(0x8a5a26);
+        const mince = glazed(0x5e2f18, 0.5);
+        const piece = (arc) => {
+            const wedge = new Group();
+            wedge.add(
+                mesh(new CylinderGeometry(0.5, 0.5, 0.055, 22, 1, false, 0, arc), bread, 0, 0.075, 0),
+                mesh(new CylinderGeometry(0.47, 0.47, 0.1, 22, 1, false, 0, arc), mince, 0, 0, 0),
+                mesh(new CylinderGeometry(0.5, 0.5, 0.055, 22, 1, false, 0, arc), bread, 0, -0.075, 0),
+            );
+            for (let i = 0; i < 5; i++) {
+                const angle = arc * (0.15 + i * 0.17);
+                const r = 0.16 + (i % 3) * 0.11;
+                wedge.add(mesh(new CylinderGeometry(0.05 + (i % 2) * 0.02, 0.05, 0.012, 8), toast, Math.sin(angle) * r, 0.105, Math.cos(angle) * r));
+            }
+
+            return wedge;
+        };
+        const half = tilt(piece(Math.PI), Math.PI / 2 - 0.3, 0, Math.PI / 2);
+        half.position.set(-0.08, -0.08, 0);
+        const quarter = tilt(piece(Math.PI / 2), Math.PI / 2 - 0.55, 0.5, Math.PI / 2 + 0.5);
+        quarter.position.set(0.16, 0.02, 0.2);
+        g.add(half, quarter);
+    },
+    // sausage: two grilled links, bent, tied at the ends
+    '🌭'(g) {
+        const skin = glazed(0x9a3a22, 0.3);
+        const tie = lambert(0x5a1f12);
+        const mark = lambert(0x3a140c);
+        const link = (x, y, turn) => {
+            const one = new Group();
+            one.add(mesh(new TorusGeometry(0.42, 0.105, 10, 20, 1.7), skin, 0, -0.42, 0));
+            [0, 1.7].forEach((angle) => one.add(
+                mesh(new SphereGeometry(0.105, 10, 8), skin, Math.cos(angle) * 0.42, Math.sin(angle) * 0.42 - 0.42, 0),
+                mesh(new SphereGeometry(0.04, 6, 5), tie, Math.cos(angle + (angle ? 0.3 : -0.3)) * 0.42, Math.sin(angle + (angle ? 0.3 : -0.3)) * 0.42 - 0.42, 0),
+            ));
+            [0.45, 0.85, 1.25].forEach((angle) => one.add(tilt(mesh(new TorusGeometry(0.108, 0.01, 5, 12), mark, Math.cos(angle) * 0.42, Math.sin(angle) * 0.42 - 0.42, 0), Math.PI / 2, 0, angle)));
+            one.position.set(x, y, 0);
+            one.rotation.z = turn;
+
+            return one;
+        };
+        g.add(link(-0.2, 0.14, 0.55), link(-0.06, -0.12, 0.72));
     },
     '☕'(g) {
         g.add(

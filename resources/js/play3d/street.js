@@ -295,11 +295,11 @@ export function street(stage, { food, gold, heart, tone }) {
             fitText(c, brand, w / 2, 310, w - 30, 56, 900);
             c.fillStyle = '#333';
             fitText(c, 'اطلب أونلاين', w / 2, 400, w - 40, 42);
-            c.drawImage(sprite(cafe ? '☕' : '🍔'), w / 2 - 60, 460, 120, 120);
+            c.drawImage(sprite(food[0]), w / 2 - 60, 460, 120, 120);
         },
         // until the platform's own advertising is chosen, every hanging sign is the restaurant's
         own('توصيل لحد البيت', ['اطلب دلوقتي'], '🛵', true),
-        own('جديد عندنا', ['تعالى جرّب'], cafe ? '🧁' : '🍕', false),
+        own('جديد عندنا', ['تعالى جرّب'], food[1] ?? food[0], false),
         own('عروض كل يوم', ['على المنيو'], '🏷️', true),
     ].map((draw) => stage.branded(256, 640, draw));
     const signMaterials = signMaps.map((map) => new MeshBasicMaterial({ map, side: DoubleSide, toneMapped: false }));

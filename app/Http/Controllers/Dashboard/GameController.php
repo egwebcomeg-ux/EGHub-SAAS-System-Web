@@ -63,6 +63,8 @@ class GameController extends Controller
             'game_voucher_days' => 'required|integer|min:1|max:365',
             'game_top_prize' => 'nullable|string|max:80',
             'game_month_days' => 'nullable|integer|min:1|max:365',
+            'game_items' => 'nullable|array',
+            'game_items.*' => ['string', Rule::in(array_keys(Games::ITEMS))],
             'game_month_prize_id' => ['nullable', Rule::exists('game_prizes', 'id')->where('tenant_id', tenant()->getTenantKey())->whereNot('kind', 'none')],
         ]);
         Settings::put([
@@ -73,6 +75,7 @@ class GameController extends Controller
             'game_top_prize' => (string) ($data['game_top_prize'] ?? ''),
             'game_month_prize_id' => (string) ($data['game_month_prize_id'] ?? ''),
             'game_month_days' => (string) ($data['game_month_days'] ?? 3),
+            'game_items' => implode(',', $data['game_items'] ?? []),
         ]);
         Audit::record('game.settings', $data['game_kind'], ['enabled' => $request->boolean('game_enabled'), 'every_days' => (int) $data['game_every_days']]);
 

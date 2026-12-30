@@ -41,6 +41,7 @@ class GameController extends Controller
                 'seconds' => Games::RULES[$kind]['seconds'],
                 'stars' => Games::RULES[$kind]['stars'],
                 'cafe' => in_array(BusinessType::current(), ['cafe', 'pastry'], true),
+                'food' => array_map(fn (string $key) => Games::ITEMS[$key], Games::items()),
                 'logo' => $settings['logo'] ? '/storage/'.$settings['logo'] : null,
                 'startUrl' => route('menu.play.start'),
                 'finishUrl' => route('menu.play.finish', '__TOKEN__'),

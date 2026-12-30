@@ -36,6 +36,15 @@ final class Games
         'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
     ];
 
+    /**
+     * What a guest can be given to collect in a game, each by the sign the game knows it by (the 3D scenes have a model
+     * for every one). A restaurant picks its own; with none picked the game goes by the kind of business.
+     */
+    public const ITEMS = [
+        'burger' => '🍔', 'fries' => '🍟', 'kofta' => '🍢', 'hawawshi' => '🥙', 'sausage' => '🌭', 'pizza' => '🍕',
+        'wrap' => '🌯', 'chicken' => '🍗', 'coffee' => '☕', 'croissant' => '🥐', 'donut' => '🍩', 'cupcake' => '🧁', 'cookie' => '🍪',
+    ];
+
     /** How often a guest gets a prize round: every day, every week, every month. */
     public const EVERY_DAYS = [1, 7, 30];
 
@@ -92,6 +101,22 @@ final class Games
     public static function names(): array
     {
         return ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order')];
+    }
+
+    /** @return array<string,string> what can be collected => its name */
+    public static function itemNames(): array
+    {
+        return [
+            'burger' => __('Burger'), 'fries' => __('Fries'), 'kofta' => __('Kofta'), 'hawawshi' => __('Hawawshi'), 'sausage' => __('Sausage'),
+            'pizza' => __('Pizza'), 'wrap' => __('Wrap'), 'chicken' => __('Chicken'), 'coffee' => __('Coffee'), 'croissant' => __('Croissant'),
+            'donut' => __('Donut'), 'cupcake' => __('Cupcake'), 'cookie' => __('Cookie'),
+        ];
+    }
+
+    /** @return list<string> the keys of what the restaurant picked to be collected (none: the game goes by the kind of business) */
+    public static function items(): array
+    {
+        return array_values(array_intersect(array_keys(self::ITEMS), explode(',', (string) Settings::get('game_items'))));
     }
 
     /** "every day" / "every week" / "every month" */
