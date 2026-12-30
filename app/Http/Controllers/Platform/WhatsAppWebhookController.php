@@ -208,7 +208,7 @@ class WhatsAppWebhookController extends Controller
         if ($id === '' || ! in_array($state, ['sent', 'delivered', 'read', 'failed'], true)) {
             return;
         }
-        if (! $connection && app(PlatformInbox::class)->recordStatus($id, $state, $status['errors'][0]['title'] ?? $status['errors'][0]['message'] ?? null)) {
+        if (! $connection && app(PlatformInbox::class)->recordStatus($id, $state, $status['errors'][0]['title'] ?? $status['errors'][0]['message'] ?? null, (int) ($status['errors'][0]['code'] ?? 0))) {
             return;
         }
         $message = WhatsAppMessage::query()->withoutGlobalScopes()->where('provider_id', $id)

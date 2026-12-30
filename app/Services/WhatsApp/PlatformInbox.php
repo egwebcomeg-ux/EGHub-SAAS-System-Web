@@ -334,10 +334,8 @@ final class PlatformInbox
         $row = $conversation->messages()->create(['direction' => 'out', 'body' => $text, 'status' => 'sending', 'admin_id' => $admin?->id]);
         try {
             $id = $send();
+            // Meta taking the message says nothing yet: a locked account is told later, with the delivery news (recordStatus)
             $row->update(['status' => 'sent', 'provider_id' => mb_substr($id, 0, 255)]);
-            if ($conversation->isWhatsApp()) {
-                PlatformSending::succeeded();
-            }
         } catch (WhatsAppException $e) {
             $row->update(['status' => 'failed', 'error' => mb_substr($e->getMessage(), 0, 255)]);
             if ($conversation->isWhatsApp()) {
@@ -362,18 +360,31 @@ final class PlatformInbox
         Notification::send($assignee?->is_active ? collect([$assignee]) : PlatformAdmin::notifiable('inbox.manage'), new InboxNeedsAnswer($conversation));
     }
 
-    /** Delivery news for an answer of the team; true when the message was one of ours. */
-    public function recordStatus(string $providerId, string $state, ?string $error): bool
+    /**
+     * Delivery news for an answer of the team; true when the message was one of ours. This is also where Meta says
+     * the account itself is locked (it takes the message first and fails it afterwards, with the error's code), and
+     * where a message that really went out says sending works again.
+     */
+    public function recordStatus(string $providerId, string $state, ?string $error, int $code = 0): bool
     {
         $row = PlatformConversationMessage::query()->where('provider_id', $providerId)->where('direction', 'out')->first();
         if (! $row) {
             return false;
         }
         $rank = ['sending' => 0, 'sent' => 1, 'delivered' => 2, 'read' => 3];
+        $onWhatsApp = (bool) $row->conversation?->isWhatsApp();
         if ($state === 'failed') {
             $row->update(['status' => 'failed', 'error' => mb_substr((string) $error, 0, 255)]);
-        } elseif (($rank[$row->status] ?? -1) < ($rank[$state] ?? -1)) {
-            $row->update(['status' => $state]);
+            if ($onWhatsApp) {
+                PlatformSending::failed(new WhatsAppException((string) $error, $code));
+            }
+        } else {
+            if (($rank[$row->status] ?? -1) < ($rank[$state] ?? -1)) {
+                $row->update(['status' => $state]);
+            }
+            if ($onWhatsApp) {
+                PlatformSending::succeeded();
+            }
         }
 
         return true;

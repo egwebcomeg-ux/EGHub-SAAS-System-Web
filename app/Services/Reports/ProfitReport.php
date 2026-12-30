@@ -33,7 +33,7 @@ final class ProfitReport
             ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))->sum(DB::raw('quantity * unit_cost')), 2) : 0.0;
         $costOfSales = $stock(['sale', 'return']);
         $waste = $stock(['waste']);
-        $byCategory = Expense::query()->whereBetween('spent_on', [$this->from->toDateString(), $this->to->toDateString()])
+        $byCategory = Expense::query()->whereDate('spent_on', '>=', $this->from->toDateString())->whereDate('spent_on', '<=', $this->to->toDateString())
             ->when($this->branchId, fn ($q) => $q->where('branch_id', $this->branchId))
             ->groupBy('category')->selectRaw('category, SUM(amount) as total')->pluck('total', 'category')
             ->map(fn ($total) => round((float) $total, 2))->all();

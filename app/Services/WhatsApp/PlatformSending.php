@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Whether Meta lets the EgHub number send at all. When Meta locks or restricts the account every answer fails while
+ * Whether Meta lets the EgHub number send at all. Meta says so either at once, refusing the message, or after taking
+ * it, in the delivery news of the webhook (how a locked account answered in December 2026); a message whose delivery
+ * news says it went out ends it. When Meta locks or restricts the account every answer fails while
  * messages keep arriving, so the team is told once, the admin pages say so until an answer goes out again, and the
  * site's WhatsApp links open the backup number (admin › settings) instead of a number nobody can answer from.
  */

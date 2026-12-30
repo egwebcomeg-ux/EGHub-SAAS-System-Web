@@ -67,11 +67,35 @@ class WhatsAppSendingBlockedTest extends TenantTestCase
         $conversation = PlatformConversation::factory()->create(['last_inbound_at' => now()]);
 
         app(PlatformInbox::class)->reply($conversation, null, 'أهلًا');
+        // Meta took it, which a locked account gets too: it is the delivery news that ends it
+        $this->assertNotNull(PlatformSending::blockedSince());
+        app(PlatformInbox::class)->recordStatus('wamid.out1', 'sent', null);
 
         $this->assertNull(PlatformSending::blockedSince());
         $this->assertSame(self::PLATFORM_NUMBER, Assistant::salesWhatsApp());
         $this->assertSame(0, PlatformSending::unanswered());
         $this->actingAs($this->admin(), 'admin')->get($this->adminUrl('/inbox'))->assertOk()->assertDontSee('data-whatsapp-blocked', false);
+    }
+
+    public function test_a_message_meta_takes_and_then_fails_as_locked_is_a_blocked_account(): void
+    {
+        Notification::fake();
+        PlatformSetting::put(PlatformSending::BACKUP, self::BACKUP_NUMBER);
+        Http::fake(['*' => Http::sequence()->push(['messages' => [['id' => 'wamid.a']]])->push(['messages' => [['id' => 'wamid.b']]])]);
+        $admin = $this->admin();
+        $conversation = PlatformConversation::factory()->create(['last_inbound_at' => now()]);
+        app(PlatformInbox::class)->reply($conversation, null, 'أهلًا');
+        app(PlatformInbox::class)->reply($conversation, null, 'الأسعار');
+        $this->assertNull(PlatformSending::blockedSince());
+
+        // the webhook brings each failure with Meta's code; a failure about one message (131047) would not count
+        app(PlatformInbox::class)->recordStatus('wamid.a', 'failed', 'Business Account locked', 131031);
+        app(PlatformInbox::class)->recordStatus('wamid.b', 'failed', 'Business Account locked', 131031);
+
+        Notification::assertSentToTimes($admin, WhatsAppSendingBlocked::class, 1);
+        $this->assertNotNull(PlatformSending::blockedSince());
+        $this->assertSame('201271133655', Assistant::salesWhatsApp());
+        $this->assertSame(1, PlatformSending::unanswered());
     }
 
     public function test_a_refusal_about_one_message_is_not_a_blocked_account(): void

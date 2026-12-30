@@ -26,7 +26,7 @@ class ExpensesController extends Controller
         return view('dashboard.expenses', [
             'month' => $month,
             'profit' => (new ProfitReport($from, $to, $branch))->build(),
-            'expenses' => Expense::query()->with(['branch', 'user'])->whereBetween('spent_on', [$from->toDateString(), $to->toDateString()])
+            'expenses' => Expense::query()->with(['branch', 'user'])->whereDate('spent_on', '>=', $from->toDateString())->whereDate('spent_on', '<=', $to->toDateString())
                 ->when($branch, fn ($q) => $q->where('branch_id', $branch))->orderByDesc('spent_on')->orderByDesc('id')->paginate(30)->withQueryString(),
             'branches' => $branch ? collect() : Branch::query()->orderBy('name')->get(),
         ]);
