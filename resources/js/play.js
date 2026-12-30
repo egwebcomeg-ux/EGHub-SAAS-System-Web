@@ -27,6 +27,8 @@ function start(root) {
     const result = $('[data-play-result]');
     const stage = $('[data-play-stage]');
     const canvas = $('[data-play-canvas]');
+    // a held finger (the sprint button) must not open the phone's copy / select menu
+    ['contextmenu', 'selectstart'].forEach((type) => stage?.addEventListener(type, (event) => event.preventDefault()));
     const form = $('[data-play-form]');
     const errorBox = $('[data-play-error]');
     const csrf = () => document.querySelector('meta[name="csrf-token"]')?.content || '';

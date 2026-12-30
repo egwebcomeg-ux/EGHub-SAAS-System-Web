@@ -24,7 +24,8 @@
 @push('head')
 @include('menu.partials.reserve-head', ['settings' => $settings])
 <style>
-    .play-stage { position: fixed; inset: 0; z-index: 60; background: var(--menu-secondary); color: #fff; display: flex; flex-direction: column; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .play-stage { position: fixed; inset: 0; z-index: 60; background: var(--menu-secondary); color: #fff; display: flex; flex-direction: column; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+    .play-stage * { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
     .play-stage canvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
     .play-hud { display: flex; align-items: center; gap: .75rem; padding: max(.6rem, env(safe-area-inset-top)) .9rem .6rem; font-weight: 900; font-variant-numeric: tabular-nums; }
     .play-count { position: absolute; inset: 0; display: grid; place-items: center; font-size: 6rem; font-weight: 900; pointer-events: none; text-shadow: 0 4px 24px rgba(0,0,0,.4); }
