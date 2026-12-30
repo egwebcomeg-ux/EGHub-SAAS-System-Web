@@ -1,16 +1,17 @@
 /*
  * The scene of «غزو الفراخ»: space, a planet in the restaurant's colour, and its ship (its colour, its logo on the
- * body) shooting at waves of chickens. Only the drawing is here: the rules are in play-invaders.js, shared with the
+ * body) shooting at waves of chickens. The ship is painted metal that reflects, its engine lights what is near it, a
+ * chicken shot flashes, a far sun throws shafts of light across the sky. Only the drawing is here: the rules are in play-invaders.js, shared with the
  * flat fallback in play.js.
  */
 import {
     BufferGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Group,
-    HemisphereLight, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Points, PointsMaterial, RingGeometry, Scene,
-    SphereGeometry,
+    HemisphereLight, InstancedMesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Points,
+    PointsMaterial, RingGeometry, Scene, SphereGeometry,
 } from 'three';
 import { FIELD, invaders } from '../play-invaders.js';
 import { models } from './models.js';
-import { lambert, mesh, part } from './stage.js';
+import { beam, lambert, mesh, part, standard } from './stage.js';
 
 const FOV = 40;
 const DISTANCE = FIELD / 2 / Math.tan((FOV * Math.PI) / 360);
@@ -48,14 +49,24 @@ export function space(stage, { food, gold, heart, tone }) {
     planet.position.set(-5.2, 11.2, -24);
     planet.rotation.z = 0.35;
     scene.add(planet, mesh(new SphereGeometry(0.8, 18, 14), lambert(0xcfd5e6), 4.2, 2.6, -18));
+    // a far sun in the corner and its shafts of light across the sky
+    const rays = new Group();
+    for (let i = 0; i < 6; i++) {
+        const ray = mesh(new PlaneGeometry(0.5 + (i % 3) * 0.45, 22).translate(0, -11, 0), beam(0xbcd4ff, 0.025 + (i % 2) * 0.015));
+        ray.rotation.z = -0.95 + i * 0.2;
+        rays.add(ray);
+    }
+    rays.add(mesh(new SphereGeometry(1.1, 20, 14), new MeshBasicMaterial({ color: 0xfff4d0, toneMapped: false })));
+    rays.position.set(5.6, 11.6, -7);
+    scene.add(rays);
 
     // ───────────── the ship ─────────────
     const ship = new Group();
     const flame = mesh(new ConeGeometry(0.13, 0.5, 10).rotateX(Math.PI).translate(0, -0.25, 0), new MeshBasicMaterial({ color: 0xffc23c }), 0, -0.36, 0);
     (() => {
-        const colour = lambert(accent);
-        const white = lambert(0xf6f6f6);
-        const dark = lambert(accent.clone().multiplyScalar(0.6));
+        const colour = standard(accent, { metalness: 0.5, roughness: 0.3, envMapIntensity: 0.45 });
+        const white = standard(0xf6f6f6, { metalness: 0.4, roughness: 0.32, envMapIntensity: 0.45 });
+        const dark = standard(accent.clone().multiplyScalar(0.6), { metalness: 0.6, roughness: 0.4 });
         [-1, 1].forEach((side) => {
             const wing = part(white, side * 0.38, -0.12, -0.02, 0.6, 0.16, 0.07);
             wing.rotation.z = side * -0.5;
@@ -72,6 +83,12 @@ export function space(stage, { food, gold, heart, tone }) {
         ship.scale.setScalar(1.05);
     })();
     scene.add(ship);
+    // the engine lights what is near the ship; a chicken shot is a flash of light
+    const engine = new PointLight(0xffa040, 3, 7, 2);
+    engine.position.set(0, -0.7, 0.6);
+    ship.add(engine);
+    const flash = new PointLight(0xfff2c8, 0, 10, 2);
+    scene.add(flash);
 
     // ───────────── chickens, eggs, shots, feathers ─────────────
     const makeChicken = (tough) => {
@@ -113,15 +130,12 @@ export function space(stage, { food, gold, heart, tone }) {
     const eggMaterial = lambert(0xfff6e3, { emissive: 0x4a4030 });
     const shotGeometry = new CylinderGeometry(0.05, 0.05, 0.46, 8);
     const shotMaterial = new MeshBasicMaterial({ color: 0xfff3a0 });
-    const featherGeometry = new SphereGeometry(0.09, 6, 4).scale(1, 0.35, 0.7);
-    const featherMaterial = new MeshBasicMaterial({ color: 0xffffff });
-    const feathers = Array.from({ length: 48 }, () => {
-        const feather = mesh(featherGeometry, featherMaterial);
-        feather.visible = false;
-        scene.add(feather);
-
-        return { feather, vx: 0, vy: 0, life: 0, spin: 0 };
-    });
+    // all the feathers are one batch
+    const plume = new InstancedMesh(new SphereGeometry(0.09, 6, 4).scale(1, 0.35, 0.7), new MeshBasicMaterial({ color: 0xffffff }), 56);
+    plume.frustumCulled = false;
+    scene.add(plume);
+    const dummy = new Object3D();
+    const feathers = Array.from({ length: 56 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0, spin: 0, turn: 0 }));
     let nextFeather = 0;
     const props = models(scene);
     const pools = { chicken: [], tough: [], egg: [], shot: [] };
@@ -155,7 +169,8 @@ export function space(stage, { food, gold, heart, tone }) {
         const { view, state } = api;
         live.forEach(release);
         live.clear();
-        feathers.forEach((f) => { f.feather.visible = false; f.life = 0; });
+        feathers.forEach((f) => { f.life = 0; });
+        flash.intensity = 0;
         const burst = new Set();
         const game = invaders({
             ...api, tone, food, gold, heart,
@@ -182,19 +197,30 @@ export function space(stage, { food, gold, heart, tone }) {
                     }
                 });
                 planet.rotation.y += dt * 0.05;
-                feathers.forEach((f) => {
+                feathers.forEach((f, i) => {
                     if (f.life > 0) {
                         f.life -= dt;
                         f.vy -= 6 * dt;
-                        f.feather.position.x += f.vx * dt;
-                        f.feather.position.y += f.vy * dt;
-                        f.feather.rotation.z += f.spin * dt;
-                        f.feather.visible = f.life > 0;
+                        f.x += f.vx * dt;
+                        f.y += f.vy * dt;
+                        f.turn += f.spin * dt;
                     }
+                    dummy.position.set(f.x, f.y, 0.2);
+                    dummy.rotation.set(0, 0, f.turn);
+                    dummy.scale.setScalar(f.life > 0 ? 1 : 0.0001);
+                    dummy.updateMatrix();
+                    plume.setMatrixAt(i, dummy.matrix);
                 });
+                plume.instanceMatrix.needsUpdate = true;
+                flash.intensity *= Math.max(0, 1 - dt * 9);
+                rays.rotation.z = Math.sin(state.time * 0.25) * 0.05;
+                rays.visible = stage.quality.high;
+                engine.intensity = 2.4 + Math.random() * 1.4;
             },
             draw() {
                 stage.fit(view, camera);
+                stage.frame();
+                stage.grade('saturate(1.18) contrast(1.07)', 1.05);
                 const seen = new Set();
                 game.chickens.forEach((chicken) => {
                     const object = objectOf(chicken, chicken.tough ? 'tough' : 'chicken', seen);
@@ -221,10 +247,13 @@ export function space(stage, { food, gold, heart, tone }) {
                 game.bursts.forEach((b) => {
                     if (!burst.has(b.id)) {
                         burst.add(b.id);
+                        flash.position.set(b.x, b.y, 1.2);
+                        flash.intensity = 30;
                         for (let i = 0; i < 7; i++) {
                             const f = feathers[nextFeather = (nextFeather + 1) % feathers.length];
                             const angle = Math.random() * Math.PI * 2;
-                            f.feather.position.set(b.x, b.y, 0.2);
+                            f.x = b.x;
+                            f.y = b.y;
                             f.vx = Math.cos(angle) * (1.5 + Math.random() * 2.5);
                             f.vy = Math.sin(angle) * (1.5 + Math.random() * 2.5) + 1.5;
                             f.spin = (Math.random() - 0.5) * 14;
@@ -243,6 +272,7 @@ export function space(stage, { food, gold, heart, tone }) {
                 ship.visible = game.ship.safe <= 0 || Math.floor(game.ship.safe * 12) % 2 === 0;
                 flame.scale.set(1, 0.7 + Math.random() * 0.6, 1);
                 stage.renderer.render(scene, camera);
+                stage.vignette(api.ctx, view, 0.5);
             },
         };
     };

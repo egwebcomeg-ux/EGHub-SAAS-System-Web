@@ -85,6 +85,11 @@
                     @endforeach
                 </ul>
                 <p class="mt-2 text-xs m-muted">{{ __('One prize round :every for each mobile number. The better you play in its :seconds seconds, the better the prizes you can get. When they are up you play on for the board.', ['every' => $every, 'seconds' => $config['seconds']]) }}</p>
+                @if ($monthPrize)
+                    <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-month>🏅 {{ __('Highest score of the month wins: :prize', ['prize' => $monthPrize->displayLabel()]) }}
+                        @if ($monthLeader)<span class="block text-xs font-semibold opacity-90">{{ __('In the lead: :name with :score', ['name' => $monthLeader['name'], 'score' => $monthLeader['score']]) }}</span>@endif
+                    </p>
+                @endif
                 @if ($settings['game_top_prize'] !== '')
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-top>🏆 {{ __('First of the week: :prize', ['prize' => $settings['game_top_prize']]) }}</p>
                 @endif

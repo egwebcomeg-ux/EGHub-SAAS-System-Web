@@ -17,6 +17,7 @@ use App\Services\Loyalty\LoyaltyService;
 use App\Services\Loyalty\Packages;
 use App\Services\Marketing\Automations;
 use App\Services\Marketing\Campaigns;
+use App\Services\Marketing\Games;
 use App\Services\Marketing\SavedCarts;
 use App\Services\Orders\AutoCancel;
 use App\Services\Orders\OrderFlow;
@@ -97,6 +98,14 @@ Artisan::command('eghub:loyalty-expire', function (LoyaltyService $loyalty, Pack
     $this->info("expired cards: $n · expired packages: $p · expired cashback lines: $c · failed restaurants: $failed");
 })->purpose('Clear loyalty stamps older than each program allows, close prepaid packages past their date, take back expired cashback');
 
+Artisan::command('eghub:game-champions', function () use ($forEachTenant) {
+    $n = 0;
+    $failed = $forEachTenant('eghub:game-champions', Tenant::query()->where('status', 'active')->orderBy('id')->get(), function () use (&$n) {
+        $n += Games::crown() ? 1 : 0;
+    });
+    $this->info("champions crowned: $n · failed restaurants: $failed");
+})->purpose('Play & win: give last month\'s highest score the prize its restaurant put on it (once a month a restaurant)');
+
 Artisan::command('eghub:campaigns', function (Campaigns $campaigns) {
     $this->info('campaigns started: '.$campaigns->startDue());
 })->purpose('Start the WhatsApp campaigns scheduled until now');
@@ -127,6 +136,8 @@ Schedule::command('eghub:billing')->dailyAt('03:00')->withoutOverlapping(60);
 Schedule::command('eghub:auto-serve')->everyFiveMinutes()->withoutOverlapping(10);
 Schedule::command('eghub:corporate-visits')->dailyAt('04:00')->withoutOverlapping(60);
 Schedule::command('eghub:loyalty-expire')->dailyAt('03:30')->withoutOverlapping(60);
+// every night, not only on the 1st: a night missed is made up the next one (a month is crowned once)
+Schedule::command('eghub:game-champions')->dailyAt('04:20')->withoutOverlapping(60);
 Schedule::command('eghub:backup')->dailyAt('02:30')->withoutOverlapping(120)->runInBackground();
 // per-restaurant backup zips the owners download (plans with the `backups` feature), Sunday night after the platform backup
 Schedule::command('eghub:tenant-backups')->weeklyOn(0, '03:30')->withoutOverlapping(180)->runInBackground();

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Coupon;
 use App\Models\Customer;
+use App\Models\GameChampion;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\Tenant;
@@ -219,5 +220,46 @@ class GamesTest extends TenantTestCase
         $this->get($this->pathUrl('cafe-a', 'play')."?try=wheel&key=$key")->assertNotFound();
         $this->get($this->pathUrl('cafe-b', 'play')."?try=run&key=$key")->assertNotFound();
         $this->assertSame(0, $this->as($a, fn () => GamePlay::query()->count()));
+    }
+
+    public function test_the_highest_score_of_last_month_gets_the_months_prize_once(): void
+    {
+        $this->travelTo('2026-11-10 12:00:00');
+        $a = $this->restaurant('cafe-a', 'business');
+        $b = $this->restaurant('cafe-b', 'business');
+        $this->turnOn($a);
+        $this->prize($a);
+        $month = $this->prize($a, ['label' => 'عشا لفردين', 'kind' => 'amount', 'value' => 300]);
+        $this->actingAs($this->owner($a))->post($this->dashUrl('/game'), ['game_enabled' => 1, 'game_kind' => 'invade', 'game_every_days' => 7, 'game_voucher_days' => 14, 'game_month_prize_id' => $month->id])
+            ->assertSessionHasNoErrors()->assertRedirect();
+        auth()->logout();
+        $this->get($this->pathUrl('cafe-a', 'play'))->assertOk()->assertSee('data-play-month', false)->assertSee('عشا لفردين');
+
+        // November: Mona makes 60, Omar 90
+        foreach ([['01000000001', self::DEVICE_A, 'Mona Ali', 60], ['01000000002', self::DEVICE_B, 'Omar Adel', 90]] as [$phone, $device, $name, $score]) {
+            $round = $this->begin('cafe-a', $phone, $device, $name);
+            $this->travel(20)->seconds();
+            $this->end('cafe-a', $round['token'], $score);
+        }
+        $this->assertSame(90, $this->as($a, fn () => Games::monthLeader()['score']));
+        // nothing is given while the month is still running
+        $this->assertNull($this->as($a, fn () => Games::crown()));
+
+        // December: the night run gives Omar the prize, as a voucher on his mobile, once
+        $this->travelTo('2026-12-01 05:00:00');
+        $this->artisan('eghub:game-champions')->assertSuccessful();
+        $this->artisan('eghub:game-champions')->assertSuccessful();
+        $champion = $this->as($a, fn () => GameChampion::query()->with('coupon.customer')->sole());
+        $this->assertSame(['2026-11', 'Omar Adel', 90, 'عشا لفردين'], [$champion->month, $champion->name, $champion->score, $champion->prize_label]);
+        $this->assertSame(['amount', 300.0, 1, 'voucher'], [$champion->coupon->type, (float) $champion->coupon->value, $champion->coupon->max_uses, $champion->coupon->source]);
+        $this->assertSame($champion->customer_id, $champion->coupon->customer_id);
+        // good for three days unless the restaurant says otherwise
+        $this->assertSame('2026-12-04', local_time($champion->coupon->expires_at, 'Y-m-d'));
+        $this->assertSame(0, $this->as($b, fn () => GameChampion::query()->count()));
+        $this->actingAs($this->owner($a))->get($this->dashUrl('/game'))->assertOk()->assertSee('data-game-champion', false)->assertSee('Omar Adel')->assertSee($champion->coupon->code);
+
+        // another restaurant's prize cannot be chosen
+        $foreign = $this->prize($b);
+        $this->actingAs($this->owner($a))->post($this->dashUrl('/game'), ['game_kind' => 'invade', 'game_every_days' => 7, 'game_voucher_days' => 14, 'game_month_prize_id' => $foreign->id])->assertSessionHasErrors('game_month_prize_id');
     }
 }

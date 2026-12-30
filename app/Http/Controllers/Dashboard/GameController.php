@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coupon;
+use App\Models\GameChampion;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -25,6 +26,8 @@ class GameController extends Controller
 {
     public function index(): View
     {
+        // last month's champion is crowned every night; the owner who looks first does not wait for the night
+        Games::crown();
         $settings = Settings::all();
         $week = Games::weekStart();
         $plays = fn () => GamePlay::query()->whereNotNull('finished_at');
@@ -46,6 +49,8 @@ class GameController extends Controller
             ],
             'board' => Games::board(10),
             'lastBoard' => Games::board(3, 1),
+            'monthLeader' => Games::monthLeader(),
+            'champions' => GameChampion::query()->with('coupon')->orderByDesc('month')->limit(6)->get(),
             'recent' => GamePlay::query()->where('mode', 'prize')->whereNotNull('finished_at')->with('coupon')->latest('finished_at')->limit(15)->get(),
         ]);
     }
@@ -57,6 +62,8 @@ class GameController extends Controller
             'game_every_days' => ['required', Rule::in(Games::EVERY_DAYS)],
             'game_voucher_days' => 'required|integer|min:1|max:365',
             'game_top_prize' => 'nullable|string|max:80',
+            'game_month_days' => 'nullable|integer|min:1|max:365',
+            'game_month_prize_id' => ['nullable', Rule::exists('game_prizes', 'id')->where('tenant_id', tenant()->getTenantKey())->whereNot('kind', 'none')],
         ]);
         Settings::put([
             'game_enabled' => $request->boolean('game_enabled') ? '1' : '0',
@@ -64,6 +71,8 @@ class GameController extends Controller
             'game_every_days' => (string) $data['game_every_days'],
             'game_voucher_days' => (string) $data['game_voucher_days'],
             'game_top_prize' => (string) ($data['game_top_prize'] ?? ''),
+            'game_month_prize_id' => (string) ($data['game_month_prize_id'] ?? ''),
+            'game_month_days' => (string) ($data['game_month_days'] ?? 3),
         ]);
         Audit::record('game.settings', $data['game_kind'], ['enabled' => $request->boolean('game_enabled'), 'every_days' => (int) $data['game_every_days']]);
 

@@ -2,10 +2,16 @@
  * What the three 3D scenes of «العب واكسب» share: one WebGL canvas under the game's own canvas (which keeps the
  * floating texts), pictures drawn in code as textures, and the restaurant's identity (its colour, its logo in a white
  * disc, its name).
+ *
+ * The look they share too: tone mapping, an environment for the glossy (PBR) materials to reflect, a colour
+ * grade and a vignette per scene, and a watchdog that turns the costly parts (reflections, light shafts, full
+ * resolution) off on a phone that cannot keep up.
  */
 import {
-    BoxGeometry, CanvasTexture, Color, Mesh, MeshLambertMaterial, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer,
+    AdditiveBlending, BoxGeometry, CanvasTexture, Color, DoubleSide, Mesh, MeshBasicMaterial,
+    MeshLambertMaterial, MeshStandardMaterial, NeutralToneMapping, PMREMGenerator, RepeatWrapping, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 export const FONT = "Cairo, 'Segoe UI', Tahoma, sans-serif";
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -13,6 +19,13 @@ export const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 export const between = (a, b) => a + Math.random() * (b - a);
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 export const lambert = (color, options = {}) => new MeshLambertMaterial({ color, ...options });
+let surroundings = null;
+/** A physically based material: it reflects the stage's environment (paint, metal, glass, glazed things). */
+export const standard = (color, options = {}) => new MeshStandardMaterial({ color, roughness: 0.6, metalness: 0, envMap: surroundings, envMapIntensity: 0.8, ...options });
+/** Light you can see in the air (a cone under a lamp, a shaft from a window): added on top of what is behind it. */
+export const beam = (color, opacity) => new MeshBasicMaterial({ color, transparent: true, opacity, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, toneMapped: false });
+/** 0 → 1, eased at both ends. */
+export const smooth = (t) => t * t * (3 - 2 * t);
 export const mesh = (geometry, material, x = 0, y = 0, z = 0) => {
     const m = new Mesh(geometry, material);
     m.position.set(x, y, z);
@@ -45,6 +58,34 @@ export function texture(width, height, draw, repeat = false) {
     return map;
 }
 
+/** A grainy surface as a normal map: heights drawn in grey, turned into slopes. */
+export function bumps(size, draw, strength = 2.2) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = size;
+    const c = canvas.getContext('2d');
+    draw(c, size);
+    const heights = c.getImageData(0, 0, size, size).data;
+    const out = c.createImageData(size, size);
+    const at = (x, y) => heights[(((y + size) % size) * size + ((x + size) % size)) * 4] / 255;
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            const dx = (at(x - 1, y) - at(x + 1, y)) * strength;
+            const dy = (at(x, y - 1) - at(x, y + 1)) * strength;
+            const length = Math.hypot(dx, dy, 1);
+            const i = (y * size + x) * 4;
+            out.data[i] = (dx / length * 0.5 + 0.5) * 255;
+            out.data[i + 1] = (dy / length * 0.5 + 0.5) * 255;
+            out.data[i + 2] = (1 / length * 0.5 + 0.5) * 255;
+            out.data[i + 3] = 255;
+        }
+    }
+    c.putImageData(out, 0, 0);
+    const map = new CanvasTexture(canvas);
+    map.wrapS = map.wrapT = RepeatWrapping;
+
+    return map;
+}
+
 export function fitText(c, text, x, y, maxWidth, size, weight = 800) {
     let px = size;
     do {
@@ -68,6 +109,23 @@ export function createStage({ canvas: host, colors, logo, brand, cafe, sprite })
         canvas.remove();
         throw error;
     }
+
+    // the neutral curve keeps a brand's colour what it is
+    renderer.toneMapping = NeutralToneMapping;
+    renderer.toneMappingExposure = 1;
+    const pmrem = new PMREMGenerator(renderer);
+    const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+    surroundings = env;
+    // starts at full quality; a phone that stays under about 30 pictures a second loses the costly parts
+    // (play_quality = high in the browser's storage keeps them on whatever the speed: for looking at the full picture)
+    const quality = { high: true, kept: false, frames: 0, spent: 0, last: 0 };
+    try {
+        quality.kept = localStorage.getItem('play_quality') === 'high';
+    } catch {
+        // private mode
+    }
+    let grade = '';
 
     const accent = new Color(colors.accent);
     const accentCss = `#${accent.getHexString()}`;
@@ -116,7 +174,45 @@ export function createStage({ canvas: host, colors, logo, brand, cafe, sprite })
     };
 
     return {
-        renderer, accent, accentCss, onAccent, brand, cafe, sprite, size, drawLogo, branded,
+        renderer, accent, accentCss, onAccent, brand, cafe, sprite, size, drawLogo, branded, env, quality,
+        /** Once a picture: times it, and after a slow second and a half gives up the costly parts for good. */
+        frame() {
+            const now = performance.now();
+            const took = now - quality.last;
+            quality.last = now;
+            if (!quality.high || quality.kept || took > 400) {
+                return;
+            }
+            quality.frames += 1;
+            // the first pictures of a scene compile its shaders: not counted
+            if (quality.frames > 20) {
+                quality.spent += took;
+                if (quality.frames === 65) {
+                    if (quality.spent / 45 > 34) {
+                        quality.high = false;
+                        size.w = 0;
+                    }
+                    quality.frames = 20;
+                    quality.spent = 0;
+                }
+            }
+        },
+        /** The scene's colour grade (a CSS filter on the 3D canvas) and its exposure. */
+        grade(filter, exposure = 1) {
+            renderer.toneMappingExposure = exposure;
+            if (filter !== grade) {
+                grade = filter;
+                canvas.style.filter = filter;
+            }
+        },
+        /** Darkens the corners, on the game's own canvas (over the 3D picture, under the floating texts). */
+        vignette(ctx, view, strength) {
+            const shade = ctx.createRadialGradient(view.w / 2, view.h / 2, Math.min(view.w, view.h) * 0.45, view.w / 2, view.h / 2, Math.hypot(view.w, view.h) * 0.6);
+            shade.addColorStop(0, 'rgba(0, 0, 0, 0)');
+            shade.addColorStop(1, `rgba(0, 0, 0, ${strength})`);
+            ctx.fillStyle = shade;
+            ctx.fillRect(0, 0, view.w, view.h);
+        },
         logoMap: branded(128, 128, (c, w) => drawLogo(c, w / 2, w / 2, w / 2 - 4)),
         /** Sizes the canvas to the game's and the camera to the screen (fov: a function of the aspect, optional). */
         fit(view, camera, fov = null) {
@@ -127,7 +223,7 @@ export function createStage({ canvas: host, colors, logo, brand, cafe, sprite })
                 canvas.style.top = `${size.top}px`;
                 canvas.style.width = `${view.w}px`;
                 canvas.style.height = `${view.h}px`;
-                renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+                renderer.setPixelRatio(Math.min(quality.high ? 2 : 1.25, window.devicePixelRatio || 1));
                 renderer.setSize(view.w, view.h, false);
             }
             const aspect = view.w / Math.max(1, view.h);

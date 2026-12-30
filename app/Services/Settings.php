@@ -195,6 +195,8 @@ final class Settings
         // a won voucher is good for, and what the first of the week's board is promised (handed over by the restaurant)
         'game_enabled' => '0',
         'game_kind' => 'invade',      // invade | run | catch
+        'game_month_prize_id' => '',  // the prize (game_prizes.id) for the highest score of each month, '' = none
+        'game_month_days' => '3',     // how many days the month's voucher is good for
         'game_every_days' => '7',     // 1 | 7 | 30
         'game_voucher_days' => '14',
         'game_top_prize' => '',

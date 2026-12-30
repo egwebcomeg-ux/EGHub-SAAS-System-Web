@@ -7,15 +7,21 @@
  * (5 points). What is hit answers: the runner drops into the manhole and climbs out, cones and barriers fly off, a
  * car or the gate knocks the runner back.
  *
+ * The look: evening comes as the round goes on (the sky turns, the street lamps come on with a cone of light under
+ * each, two moving lights follow the nearest lamps); the road is wet asphalt (a normal map, and the street mirrored in
+ * it on a phone that can afford it); cars are painted metal and glass that reflect.
+ *
  * The scoring is that of the flat version in play.js: 2 points a second on the road, food 2, a star 5.
  */
 import {
     BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
     InstancedMesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Color,
 } from 'three';
+import { PointLight } from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { model, models } from './models.js';
-import { between, clamp, fitText, lambert, lerp, mesh, part, pick, texture } from './stage.js';
+import { beam, between, bumps, clamp, fitText, lambert, lerp, mesh, part, pick, smooth, standard, texture } from './stage.js';
 
 const ROAD_W = 5.4;
 const ROAD_L = 136;
@@ -124,13 +130,15 @@ export function street(stage, { food, gold, heart, tone }) {
     const { accent, accentCss, onAccent, brand, cafe, sprite, drawLogo, logoMap } = stage;
     const scene = new Scene();
     const sky = new Color(0x9ad8f2);
+    const SKY = [new Color(0x9ad8f2), new Color(0xf3a66c), new Color(0x121b3d)];
     scene.background = sky;
     scene.fog = new Fog(sky, 26, 88);
     const camera = new PerspectiveCamera(70, 0, 0.1, 170);
-    scene.add(new HemisphereLight(0xffffff, 0x7d8a76, 1.7));
+    const air = new HemisphereLight(0xffffff, 0x7d8a76, 1.7);
     const sun = new DirectionalLight(0xfff0cf, 1.7);
+    const SUN = [new Color(0xfff0cf), new Color(0xff9a52)];
     sun.position.set(-5, 12, 9);
-    scene.add(sun);
+    scene.add(air, sun);
     // a tall phone sees the whole road: the angle opens as the screen gets narrower
     const fov = (aspect) => clamp((2 * Math.atan(Math.tan(0.34) / aspect) * 180) / Math.PI, 50, 78);
 
@@ -151,9 +159,25 @@ export function street(stage, { food, gold, heart, tone }) {
         }
     }, true);
     roadMap.repeat.set(1, ROAD_L / TILE);
-    const road = mesh(new PlaneGeometry(ROAD_W, ROAD_L), lambert(0xffffff, { map: roadMap }), 0, 0, -ROAD_L / 2 + 14);
+    const roadGrain = bumps(256, (c, size) => {
+        c.fillStyle = '#808080';
+        c.fillRect(0, 0, size, size);
+        for (let i = 0; i < 9000; i++) {
+            const shade = Math.floor(Math.random() * 255);
+            c.fillStyle = `rgb(${shade},${shade},${shade})`;
+            c.fillRect(Math.random() * size, Math.random() * size, 1 + Math.random(), 1 + Math.random());
+        }
+    });
+    roadGrain.repeat.copy(roadMap.repeat);
+    // wet asphalt: a little see-through, with the street mirrored underneath (the mirror is dropped on a slow phone)
+    const roadMaterial = standard(0xffffff, { map: roadMap, normalMap: roadGrain, roughness: 0.55, envMapIntensity: 0.35, transparent: true, opacity: 0.88 });
+    roadMaterial.normalScale.set(0.22, 0.22);
+    const road = mesh(new PlaneGeometry(ROAD_W, ROAD_L), roadMaterial, 0, 0.012, -ROAD_L / 2 + 14);
     road.rotation.x = -Math.PI / 2;
-    scene.add(road);
+    const mirror = new Reflector(new PlaneGeometry(ROAD_W, ROAD_L), { textureWidth: 512, textureHeight: 512, clipBias: 0.003, color: 0x7a8088 });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(0, 0, road.position.z);
+    scene.add(road, mirror);
     const walkMaterial = lambert(0xe2d8c2);
     [-1, 1].forEach((side) => scene.add(mesh(new BoxGeometry(2.6, 0.22, ROAD_L), walkMaterial, side * (ROAD_W / 2 + 1.3), 0.11, road.position.z)));
     const ground = mesh(new PlaneGeometry(90, ROAD_L), lambert(0x8d8a7c), 0, -0.03, road.position.z);
@@ -219,19 +243,23 @@ export function street(stage, { food, gold, heart, tone }) {
     const shopMaps = [0, 1, 2, 3, 4].map((k) => stage.branded(512, 160, (c, w, h) => drawShops(c, w, h, k)));
     const shopMaterials = shopMaps.map((map) => lambert(0xffffff, { map }));
 
-    const plain = (title, lines, back, ink, icon) => (c, w, h) => {
-        c.fillStyle = back;
+    /** One of the restaurant's own signs: its logo, a picture, a line or two. */
+    const own = (title, lines, icon, filled) => (c, w, h) => {
+        const ink = filled ? onAccent : accentCss;
+        c.fillStyle = filled ? accentCss : '#ffffff';
         c.fillRect(0, 0, w, h);
         c.strokeStyle = ink;
         c.lineWidth = 8;
         c.strokeRect(10, 10, w - 20, h - 20);
-        c.drawImage(sprite(icon), w / 2 - 80, 60, 160, 160);
+        drawLogo(c, w / 2, 86, 54);
+        c.drawImage(sprite(icon), w / 2 - 62, 150, 124, 124);
         c.fillStyle = ink;
         c.textAlign = 'center';
         c.textBaseline = 'middle';
         c.direction = 'rtl';
-        fitText(c, title, w / 2, 320, w - 44, 64, 900);
-        lines.forEach((line, i) => fitText(c, line, w / 2, 420 + i * 70, w - 50, 44));
+        fitText(c, title, w / 2, 350, w - 44, 58, 900);
+        lines.forEach((line, i) => fitText(c, line, w / 2, 440 + i * 70, w - 50, 42));
+        fitText(c, brand, w / 2, 570, w - 50, 36, 900);
     };
     const signMaps = [
         (c, w, h) => {
@@ -266,11 +294,12 @@ export function street(stage, { food, gold, heart, tone }) {
             fitText(c, 'اطلب أونلاين', w / 2, 400, w - 40, 42);
             c.drawImage(sprite(cafe ? '☕' : '🍔'), w / 2 - 60, 460, 120, 120);
         },
-        plain('صيدلية', ['24 ساعة'], '#0f7a52', '#ffffff', '💊'),
-        plain('موبايلات', ['صيانة', 'إكسسوارات'], '#1d2b4a', '#ffd34d', '📱'),
-        plain('عصير', ['قصب', 'مانجو'], '#f6c54a', '#3a2600', '🥤'),
+        // until the platform's own advertising is chosen, every hanging sign is the restaurant's
+        own('توصيل لحد البيت', ['اطلب دلوقتي'], '🛵', true),
+        own('جديد عندنا', ['تعالى جرّب'], cafe ? '🧁' : '🍕', false),
+        own('عروض كل يوم', ['على المنيو'], '🏷️', true),
     ].map((draw) => stage.branded(256, 640, draw));
-    const signMaterials = signMaps.map((map) => new MeshBasicMaterial({ map, side: DoubleSide }));
+    const signMaterials = signMaps.map((map) => new MeshBasicMaterial({ map, side: DoubleSide, toneMapped: false }));
     const B_SPACE = 12;
     const B_COUNT = 10;
     const B_X = ROAD_W / 2 + 2.6;
@@ -296,8 +325,7 @@ export function street(stage, { food, gold, heart, tone }) {
         b.base.scale.z = length;
         b.shop.material = pick(shopMaterials);
         b.sign.visible = Math.random() < 0.8;
-        // the restaurant's two signs come up as often as the three others together
-        b.sign.material = signMaterials[Math.random() < 0.5 ? Math.floor(Math.random() * 2) : 2 + Math.floor(Math.random() * 3)];
+        b.sign.material = pick(signMaterials);
         b.sign.position.y = between(5.9, Math.min(8.5, height - 2.4));
         b.dish.position.set(b.side * (B_X + between(1, 4)), height + 0.25, between(-3, 3));
         b.dish.rotation.set(-1.9 + between(-0.2, 0.2), between(-0.6, 0.6), 0);
@@ -368,8 +396,77 @@ export function street(stage, { food, gold, heart, tone }) {
         }
     });
     const dummy = new Object3D();
+
+    // ───────────── street lamps: posts, bulbs and the cone of light under each, all drawn in three batches ─────────────
+    const L_COUNT = 7;
+    const L_SPACE = 17;
+    const post = mergeGeometries([
+        new CylinderGeometry(0.055, 0.08, 4.3, 8).translate(0, 2.15, 0),
+        new BoxGeometry(1.0, 0.07, 0.07).translate(-0.47, 4.28, 0),
+        new BoxGeometry(0.34, 0.08, 0.2).translate(-0.9, 4.22, 0),
+    ]);
+    const posts = new InstancedMesh(post, standard(0x3a3f47, { metalness: 0.7, roughness: 0.45 }), L_COUNT * 2);
+    const bulbMaterial = new MeshBasicMaterial({ color: 0x555555, toneMapped: false });
+    const bulbs = new InstancedMesh(new SphereGeometry(0.11, 10, 8), bulbMaterial, L_COUNT * 2);
+    const coneMaterial = beam(0xffd9a0, 0);
+    const cones = new InstancedMesh(new ConeGeometry(1.7, 4.1, 18, 1, true).translate(0, -2.05, 0), coneMaterial, L_COUNT * 2);
+    posts.frustumCulled = bulbs.frustumCulled = cones.frustumCulled = false;
+    scene.add(posts, bulbs, cones);
+    const lamps = [];
+    [-1, 1].forEach((side) => {
+        for (let i = 0; i < L_COUNT; i++) {
+            lamps.push({ side, z: 6 - i * L_SPACE - (side > 0 ? L_SPACE / 2 : 0) });
+        }
+    });
+    // the two lamps nearest ahead light the road and the runner for real
+    const glows = [0, 1].map(() => {
+        const light = new PointLight(0xffd09a, 0, 17, 1.8);
+        scene.add(light);
+
+        return light;
+    });
+    const BULB = [new Color(0x555555), new Color(0xfff0c8)];
+    let evening = -1;
+    /** 0 by day → 1 at night: the sky, the sun, the lamps and the grade follow. */
+    const dusk = (to) => {
+        const n = Math.round(to * 50) / 50;
+        if (n === evening) {
+            return;
+        }
+        evening = n;
+        n < 0.5 ? sky.lerpColors(SKY[0], SKY[1], n * 2) : sky.lerpColors(SKY[1], SKY[2], n * 2 - 1);
+        scene.fog.color.copy(sky);
+        air.intensity = lerp(1.7, 0.5, n);
+        sun.intensity = lerp(1.7, 0.12, n);
+        sun.color.lerpColors(SUN[0], SUN[1], Math.min(1, n * 2));
+        const lit = clamp(n * 2 - 0.5, 0, 1);
+        bulbMaterial.color.lerpColors(BULB[0], BULB[1], lit);
+        coneMaterial.opacity = stage.quality.high ? lit * 0.17 : 0;
+        glows.forEach((light) => { light.intensity = lit * 55; });
+        roadMaterial.envMapIntensity = lerp(0.35, 0.08, n);
+        stage.grade(`saturate(${(1.14 - n * 0.06).toFixed(2)}) contrast(${(1.05 + n * 0.07).toFixed(2)})`, lerp(1, 1.25, n));
+    };
     const scroll = (by) => {
         roadMap.offset.y = (roadMap.offset.y + by / TILE) % 1;
+        roadGrain.offset.y = roadMap.offset.y;
+        lamps.forEach((lamp, i) => {
+            lamp.z += by;
+            if (lamp.z > 16) {
+                lamp.z -= L_COUNT * L_SPACE;
+            }
+            const x = lamp.side * (ROAD_W / 2 + 0.42);
+            dummy.position.set(x, 0.2, lamp.z);
+            dummy.rotation.set(0, lamp.side > 0 ? 0 : Math.PI, 0);
+            dummy.scale.setScalar(1);
+            dummy.updateMatrix();
+            posts.setMatrixAt(i, dummy.matrix);
+            dummy.position.set(x - lamp.side * 0.9, 4.36, lamp.z);
+            dummy.updateMatrix();
+            bulbs.setMatrixAt(i, dummy.matrix);
+            cones.setMatrixAt(i, dummy.matrix);
+        });
+        posts.instanceMatrix.needsUpdate = bulbs.instanceMatrix.needsUpdate = cones.instanceMatrix.needsUpdate = true;
+        [...lamps].sort((a, b) => Math.abs(a.z + 7) - Math.abs(b.z + 7)).slice(0, 2).forEach((lamp, i) => glows[i].position.set(lamp.side * (ROAD_W / 2 - 0.5), 4.1, lamp.z));
         buildings.forEach((b) => {
             b.group.position.z += by;
             if (b.group.position.z > 20) {
@@ -445,7 +542,7 @@ export function street(stage, { food, gold, heart, tone }) {
     // ───────────── what is on the road ─────────────
     const wheelGeometry = new CylinderGeometry(0.24, 0.24, 0.16, 12).rotateZ(Math.PI / 2);
     const wheelMaterial = lambert(0x1d1d1d);
-    const glass = lambert(0x24323f);
+    const glass = standard(0x18222c, { metalness: 0.9, roughness: 0.08 });
     const tail = lambert(0xd92b2b, { emissive: 0x5a0808 });
     const wheels = (group, x, zs) => zs.forEach((z) => [-x, x].forEach((wx) => group.add(mesh(wheelGeometry, wheelMaterial, wx, 0.24, z))));
     const stripes = texture(128, 32, (c, w, h) => {
@@ -475,7 +572,7 @@ export function street(stage, { food, gold, heart, tone }) {
     const MAKE = {
         car() {
             const group = new Group();
-            const paint = lambert(pick([0xc0392b, 0x2a6fb8, 0x8e9399, 0x1f8a55, 0x2b2f36, 0xd9d4c8]));
+            const paint = standard(pick([0xc0392b, 0x2a6fb8, 0x8e9399, 0x1f8a55, 0x2b2f36, 0xd9d4c8]), { metalness: 0.55, roughness: 0.3 });
             group.add(
                 part(paint, 0, 0.55, 0, 1.3, 0.5, 2.5), part(glass, 0, 1.0, 0.05, 1.12, 0.42, 1.3), part(paint, 0, 1.23, 0.05, 1.16, 0.06, 1.34),
                 part(tail, -0.45, 0.62, 1.26, 0.26, 0.14, 0.04), part(tail, 0.45, 0.62, 1.26, 0.26, 0.14, 0.04), part(wheelMaterial, 0, 0.36, 1.27, 1.2, 0.1, 0.06),
@@ -487,7 +584,7 @@ export function street(stage, { food, gold, heart, tone }) {
         taxi() {
             // a Cairo taxi: white with the black chequered band
             const group = new Group();
-            const white = lambert(0xf4f4f0);
+            const white = standard(0xf4f4f0, { metalness: 0.35, roughness: 0.35 });
             group.add(
                 part(white, 0, 0.55, 0, 1.3, 0.5, 2.5), part(lambert(0x161616), 0, 0.56, 0, 1.32, 0.12, 2.52), part(glass, 0, 1.0, 0.05, 1.12, 0.42, 1.3),
                 part(white, 0, 1.23, 0.05, 1.16, 0.06, 1.34), part(lambert(0xf2c21a, { emissive: 0x6a5200 }), 0, 1.34, 0.05, 0.42, 0.14, 0.16),
@@ -500,7 +597,7 @@ export function street(stage, { food, gold, heart, tone }) {
         bus() {
             // a microbus
             const group = new Group();
-            const white = lambert(0xf1f1ec);
+            const white = standard(0xf1f1ec, { metalness: 0.35, roughness: 0.38 });
             group.add(
                 part(white, 0, 1.0, 0, 1.38, 1.4, 2.9), part(lambert(0x1f6fb5), 0, 0.82, 0, 1.4, 0.16, 2.92), part(glass, 0, 1.32, 0, 1.4, 0.4, 2.5),
                 part(glass, 0, 1.3, 1.46, 1.1, 0.42, 0.04), part(tail, -0.52, 0.62, 1.46, 0.2, 0.2, 0.04), part(tail, 0.52, 0.62, 1.46, 0.2, 0.2, 0.04),
@@ -616,8 +713,9 @@ export function street(stage, { food, gold, heart, tone }) {
         }
     };
 
-    return ({ view, state, add, hurt, heal }) => {
+    return ({ ctx, view, state, add, hurt, heal }) => {
         things.forEach(drop);
+        evening = -1;
         things = [];
         let lane = 1;
         let x = 0;
@@ -774,6 +872,15 @@ export function street(stage, { food, gold, heart, tone }) {
             },
             draw() {
                 stage.fit(view, camera, fov);
+                stage.frame();
+                // evening comes between the 8th and the 26th second, and it stays night for whoever plays on
+                dusk(smooth(clamp((state.time - 8) / 18, 0, 1)));
+                if (mirror.visible !== stage.quality.high) {
+                    mirror.visible = stage.quality.high;
+                    roadMaterial.transparent = stage.quality.high;
+                    roadMaterial.opacity = stage.quality.high ? 0.88 : 1;
+                    roadMaterial.needsUpdate = true;
+                }
                 const up = height();
                 // 0 → 1 → 0 through a slide, and through a fall into a manhole
                 const low = slide > 0 ? Math.min(1, Math.min(SLIDE - slide, slide) * 7) : 0;
@@ -811,6 +918,7 @@ export function street(stage, { food, gold, heart, tone }) {
                 camera.position.set(x * 0.62, 3.75, 6.9);
                 camera.lookAt(x * 0.42, 1.75, -9.5);
                 stage.renderer.render(scene, camera);
+                stage.vignette(ctx, view, 0.22 + evening * 0.2);
             },
         };
     };

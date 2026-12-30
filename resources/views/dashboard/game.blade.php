@@ -71,6 +71,24 @@
                 </div>
             </div>
             <p class="text-xs text-navy-500">{{ __('After the prize round the guest keeps playing for the week’s board (Saturday to Friday). The first of the week’s prize is yours to hand over: the board below shows the mobile.') }}</p>
+            <div class="grid gap-3 sm:grid-cols-3">
+                <div class="sm:col-span-2">
+                <label class="field-label" for="g-month">🏅 {{ __('Prize for the highest score of the month') }}</label>
+                <select class="field" id="g-month" name="game_month_prize_id">
+                    <option value="">{{ __('No monthly prize') }}</option>
+                    @foreach ($prizes->where('kind', '!=', 'none') as $prize)
+                        <option value="{{ $prize->id }}" @selected((string) old('game_month_prize_id', $settings['game_month_prize_id']) === (string) $prize->id)>{{ $prize->label }}</option>
+                    @endforeach
+                </select>
+                @error('game_month_prize_id')<div class="field-error">{{ $message }}</div>@enderror
+                </div>
+                <div>
+                    <label class="field-label" for="g-month-days">{{ __('Its voucher is good for (days)') }}</label>
+                    <input class="field" id="g-month-days" type="number" name="game_month_days" min="1" max="365" value="{{ old('game_month_days', $settings['game_month_days']) }}" dir="ltr">
+                    @error('game_month_days')<div class="field-error">{{ $message }}</div>@enderror
+                </div>
+            </div>
+            <p class="text-xs text-navy-500">{{ __('Pick one of your prizes below. On the first day of each month the guest with the highest score of the month before gets it by itself, as a voucher on their mobile for their next order, and shows here with the mobile so you can tell them.') }}</p>
             <button class="btn-primary min-h-11 px-6">{{ __('Save') }}</button>
         </form>
 
@@ -152,6 +170,28 @@
                 @endforeach
             </dl>
             <p class="mt-2 text-xs text-navy-500">{{ __('Rounds this week: :count', ['count' => $stats['week_rounds']]) }}</p>
+        </section>
+
+        {{-- the month's highest score, and who won the months before --}}
+        <section class="card" data-game-month>
+            <h2 class="text-lg font-extrabold">🏅 {{ __('Highest score of the month') }}</h2>
+            @if ($monthLeader)
+                <p class="mt-2 text-sm"><span class="font-bold">{{ $monthLeader['full_name'] }}</span> <span dir="ltr" class="text-navy-500">{{ $monthLeader['phone'] }}</span> · <span class="font-black tabular-nums">{{ $monthLeader['score'] }}</span></p>
+            @else
+                <p class="mt-2 text-sm text-navy-500">{{ __('Nobody played this month yet.') }}</p>
+            @endif
+            @if ($settings['game_month_prize_id'] === '')
+                <p class="mt-1 text-xs text-navy-500">{{ __('No monthly prize is chosen: pick one in the game’s settings.') }}</p>
+            @endif
+            @foreach ($champions as $champion)
+                <div class="mt-3 border-t border-navy-100 pt-3 text-sm" data-game-champion>
+                    <p class="text-xs font-semibold text-navy-500" dir="ltr">{{ $champion->month }}</p>
+                    <p><span class="font-bold">{{ $champion->name }}</span> <span dir="ltr" class="text-navy-500">{{ $champion->phone }}</span> · <span class="font-black tabular-nums">{{ $champion->score }}</span></p>
+                    <p class="text-xs text-navy-500">{{ $champion->prize_label }}
+                        @if ($champion->coupon) · <span dir="ltr" class="font-bold">{{ $champion->coupon->code }}</span> · {{ $champion->coupon->uses > 0 ? __('used') : ($champion->coupon->expires_at && $champion->coupon->expires_at->isPast() ? __('expired') : __('not used yet')) }} @endif
+                    </p>
+                </div>
+            @endforeach
         </section>
 
         {{-- the week's board, with the mobiles --}}

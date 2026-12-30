@@ -4,6 +4,7 @@ namespace App\Services\Marketing;
 
 use App\Models\Coupon;
 use App\Models\Customer;
+use App\Models\GameChampion;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -249,7 +250,7 @@ final class Games
     }
 
     /** The prize as a single-use voucher held by the guest (nothing for "better luck next time"). */
-    private static function voucher(GamePrize $prize, int $customerId): ?Coupon
+    private static function voucher(GamePrize $prize, int $customerId, ?int $days = null): ?Coupon
     {
         if (! $prize->isWin()) {
             return null;
@@ -266,7 +267,7 @@ final class Games
             'max_discount' => $item ? max(0.01, (float) $item->price) : null,
             'qualifying' => $item ? ['categories' => [], 'items' => [$item->id]] : null,
             'min_order' => $prize->min_order,
-            'expires_at' => local_day_end(local_at()->addDays(self::voucherDays())), 'max_uses' => 1, 'once_per_customer' => true,
+            'expires_at' => local_day_end(local_at()->addDays($days ?? self::voucherDays())), 'max_uses' => 1, 'once_per_customer' => true,
             'note' => self::NOTE.': '.$prize->label,
         ]);
     }
@@ -331,6 +332,73 @@ final class Games
         }
 
         return 1 + DB::query()->fromSub($week()->selectRaw('phone, max(score) as best')->groupBy('phone'), 'b')->where('best', '>', $best)->count();
+    }
+
+    /** The first moment of a month of the restaurant's own calendar, as a UTC instant. */
+    public static function monthStart(int $monthsAgo = 0): Carbon
+    {
+        return local_day_start(local_at()->startOfMonth()->subMonthsNoOverflow($monthsAgo)->toDateString());
+    }
+
+    /**
+     * The guest with the highest score of a month so far (the earlier round wins a tie).
+     *
+     * @return ?array{name: string, full_name: string, phone: string, score: int, customer_id: ?int}
+     */
+    public static function monthLeader(int $monthsAgo = 0): ?array
+    {
+        $play = GamePlay::query()->whereNotNull('finished_at')->where('score', '>', 0)
+            ->where('finished_at', '>=', self::monthStart($monthsAgo))
+            ->when($monthsAgo > 0, fn ($q) => $q->where('finished_at', '<', self::monthStart($monthsAgo - 1)))
+            ->orderByDesc('score')->orderBy('id')->first();
+
+        return $play ? ['name' => $play->publicName(), 'full_name' => (string) $play->name, 'phone' => (string) $play->phone, 'score' => (int) $play->score, 'customer_id' => $play->customer_id] : null;
+    }
+
+    public static function monthDays(): int
+    {
+        return max(1, min(365, (int) Settings::get('game_month_days') ?: 3));
+    }
+
+    /** The prize the restaurant put on the month's highest score (one of its own prizes), or null. */
+    public static function monthPrize(): ?GamePrize
+    {
+        $id = (int) Settings::get('game_month_prize_id');
+
+        return $id > 0 ? GamePrize::query()->whereKey($id)->where('kind', '!=', 'none')->first() : null;
+    }
+
+    /**
+     * Last month's champion gets the month's prize, as a voucher on their mobile for their next order, good for the
+     * days the restaurant set (3 unless it says otherwise). Once a month:
+     * run again (every night, and when the owner opens the game's page) it does nothing. Null when there is nothing
+     * to give: no prize chosen, nobody played, or it was given already.
+     */
+    public static function crown(): ?GameChampion
+    {
+        $month = local_at()->startOfMonth()->subMonthsNoOverflow(1)->format('Y-m');
+        if (! self::allowed() || GameChampion::query()->where('month', $month)->exists()) {
+            return null;
+        }
+        $prize = self::monthPrize();
+        $leader = self::monthLeader(1);
+        if (! $prize || ! $leader) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($month, $prize, $leader) {
+            // the restaurant's row is the lock: two runs at the same moment give one prize
+            DB::table('tenants')->where('id', tenant()->getTenantKey())->lockForUpdate()->first();
+            if (GameChampion::query()->where('month', $month)->exists()) {
+                return null;
+            }
+
+            return GameChampion::query()->create([
+                'month' => $month, 'customer_id' => $leader['customer_id'], 'name' => $leader['full_name'], 'phone' => $leader['phone'],
+                'score' => $leader['score'], 'game_prize_id' => $prize->id, 'prize_label' => $prize->label,
+                'coupon_id' => $leader['customer_id'] ? self::voucher($prize, $leader['customer_id'], self::monthDays())?->id : null,
+            ]);
+        });
     }
 
     /** The prizes a guest can see on the game's page: the real ones still left. */

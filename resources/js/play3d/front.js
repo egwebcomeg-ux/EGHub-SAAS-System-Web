@@ -2,15 +2,19 @@
  * The scene of «لمّ الطلب»: the pavement in front of the restaurant (its name on the sign, its colour on the awning),
  * and a chef who holds a delivery box over the head, in the restaurant's colour with its logo, to catch what falls.
  *
+ * The pavement is polished: it mirrors the shop, the chef and what falls (on a phone that can afford it). The window
+ * throws warm light and shafts of it across the pavement; the box is glossy.
+ *
  * The rules are those of the flat version in play.js: food 1–3 points, a star 5, the chili costs a heart, ×2 from ten
  * in a row.
  */
 import {
     BoxGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight, Group, HemisphereLight, MeshBasicMaterial,
-    PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, TorusGeometry,
+    PerspectiveCamera, PlaneGeometry, PointLight, Scene, SphereGeometry, TorusGeometry,
 } from 'three';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { models } from './models.js';
-import { clamp, fitText, lambert, lerp, mesh, part, texture } from './stage.js';
+import { beam, clamp, fitText, lambert, lerp, mesh, part, standard, texture } from './stage.js';
 
 const CAMERA_Z = 8.5;
 const CAMERA_Y = 4.2;
@@ -104,16 +108,17 @@ export function front(stage, { food, gold, heart, bad }) {
         fitText(c, 'العب واكسب', 883, 660, 130, 30);
         c.drawImage(stage.sprite('🎁'), 843, 690, 80, 80);
     });
-    scene.add(mesh(new PlaneGeometry(11.5, 11.5), new MeshBasicMaterial({ map: wall }), 0, 5.75, -2.6));
+    scene.add(mesh(new PlaneGeometry(11.5, 11.5), new MeshBasicMaterial({ map: wall, color: 0x9a948c, toneMapped: false }), 0, 5.75, -2.6));
     const stripes = texture(256, 64, (c, w, h) => {
         for (let i = 0; i < 8; i++) {
             c.fillStyle = i % 2 ? '#ffffff' : accentCss;
             c.fillRect(i * 32, 0, 32, h);
         }
     });
-    const awning = mesh(new BoxGeometry(6.2, 0.1, 1.7), lambert(0xffffff, { map: stripes }), 0, 6.5, -1.85);
+    const awningCloth = lambert(0xa8a39c, { map: stripes });
+    const awning = mesh(new BoxGeometry(6.2, 0.1, 1.7), awningCloth, 0, 6.5, -1.85);
     awning.rotation.x = 0.42;
-    scene.add(awning, part(lambert(0xffffff, { map: stripes }), 0, 6.03, -1.08, 6.2, 0.3, 0.05));
+    scene.add(awning, part(awningCloth, 0, 6.03, -1.08, 6.2, 0.3, 0.05));
     const tiles = texture(256, 256, (c, w, h) => {
         c.fillStyle = '#d8cfbd';
         c.fillRect(0, 0, w, h);
@@ -126,9 +131,26 @@ export function front(stage, { food, gold, heart, bad }) {
         c.strokeRect(w / 2, h / 2, w / 2, h / 2);
     }, true);
     tiles.repeat.set(8, 5);
-    const pavement = mesh(new PlaneGeometry(32, 20), lambert(0xffffff, { map: tiles }), 0, 0, 6);
+    // polished tiles: a little see-through, with the scene mirrored underneath (the mirror is dropped on a slow phone)
+    const tileMaterial = standard(0xffffff, { map: tiles, roughness: 0.35, transparent: true, opacity: 0.74 });
+    const pavement = mesh(new PlaneGeometry(32, 20), tileMaterial, 0, 0.012, 6);
     pavement.rotation.x = -Math.PI / 2;
-    scene.add(pavement);
+    const mirror = new Reflector(new PlaneGeometry(32, 20), { textureWidth: 512, textureHeight: 512, clipBias: 0.003, color: 0xb8b0a2 });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(0, 0, 6);
+    scene.add(pavement, mirror);
+    // the window's warm light on what is near it, and shafts of it through the air
+    const glow = new PointLight(0xffb45e, 9, 11, 1.8);
+    glow.position.set(-0.7, 3.1, -1.2);
+    scene.add(glow);
+    const shafts = new Group();
+    [-1.7, -0.6, 0.5].forEach((x, i) => {
+        const shaft = mesh(new PlaneGeometry(0.9 + i * 0.2, 6.4).translate(0, -3.2, 0), beam(0xffd08a, 0.04), x, 5.4, -2.4);
+        shaft.rotation.x = -0.62;
+        shaft.rotation.z = -0.1 + i * 0.07;
+        shafts.add(shaft);
+    });
+    scene.add(shafts);
     [-1, 1].forEach((side) => {
         const pot = new Group();
         pot.add(
@@ -148,8 +170,8 @@ export function front(stage, { food, gold, heart, bad }) {
         const skin = lambert(0xe3ac7f);
         const white = lambert(0xfafafa);
         const dark = lambert(0x1f2937);
-        const colour = lambert(accent);
-        const shade = lambert(accent.clone().multiplyScalar(0.72));
+        const colour = standard(accent, { roughness: 0.32, metalness: 0.1, envMapIntensity: 0.35 });
+        const shade = standard(accent.clone().multiplyScalar(0.72), { roughness: 0.4, metalness: 0.1, envMapIntensity: 0.35 });
         const eye = new MeshBasicMaterial({ color: 0x1b1b1b });
         const smile = mesh(new TorusGeometry(0.075, 0.016, 6, 12, Math.PI), eye, 0, 1.36, 0.215);
         smile.rotation.z = Math.PI;
@@ -175,7 +197,7 @@ export function front(stage, { food, gold, heart, bad }) {
         );
         box.position.y = LINE_Y - 0.62;
     })();
-    const badge = mesh(new PlaneGeometry(0.44, 0.44), new MeshBasicMaterial({ map: logoMap, transparent: true }), 0, LINE_Y - 0.32, 0.482);
+    const badge = mesh(new PlaneGeometry(0.44, 0.44), new MeshBasicMaterial({ map: logoMap, transparent: true, toneMapped: false }), 0, LINE_Y - 0.32, 0.482);
     const catcher = new Group();
     catcher.add(chef, box, badge);
     // scaled so the raised hands reach the bottom of the box
@@ -185,9 +207,13 @@ export function front(stage, { food, gold, heart, bad }) {
     shadow.rotation.x = -Math.PI / 2;
     scene.add(shadow);
     const props = models(scene);
+    // a soft light disc behind each thing that falls, so it reads against the shop
+    const haloGeometry = new CircleGeometry(0.78, 24);
+    const haloMaterial = new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.2, depthWrite: false, toneMapped: false });
+    const halos = [];
     let items = [];
 
-    return ({ view, state, add, hurt, heal }) => {
+    return ({ ctx, view, state, add, hurt, heal }) => {
         items.forEach((item) => props.give(item.object));
         items = [];
         let x = 0;
@@ -200,7 +226,7 @@ export function front(stage, { food, gold, heart, bad }) {
         const seen = () => (tall / 2) * (view.w / Math.max(1, view.h));
         const half = () => Math.min(4.2, seen());
         const width = () => clamp(half() * 0.56, 1.3, 2.1);
-        const size = () => clamp(half() * 0.3, 0.7, 0.95);
+        const size = () => clamp(half() * 0.36, 0.85, 1.1);
 
         return {
             overlay: true,
@@ -272,7 +298,28 @@ export function front(stage, { food, gold, heart, bad }) {
             },
             draw() {
                 stage.fit(view, camera);
+                stage.frame();
+                stage.grade('saturate(1.12) contrast(1.05)', 1);
+                if (mirror.visible !== stage.quality.high) {
+                    mirror.visible = shafts.visible = stage.quality.high;
+                    tileMaterial.transparent = stage.quality.high;
+                    tileMaterial.opacity = stage.quality.high ? 0.74 : 1;
+                    tileMaterial.needsUpdate = true;
+                }
+                glow.intensity = 9 + Math.sin(state.time * 7) * 0.7 + Math.sin(state.time * 13) * 0.5;
                 const s = size();
+                while (halos.length < items.length) {
+                    const halo = mesh(haloGeometry, haloMaterial);
+                    scene.add(halo);
+                    halos.push(halo);
+                }
+                halos.forEach((halo, i) => {
+                    halo.visible = i < items.length;
+                    if (halo.visible) {
+                        halo.position.set(items[i].x, items[i].y, -0.5);
+                        halo.scale.setScalar(s);
+                    }
+                });
                 items.forEach((item) => {
                     item.object.position.set(item.x, item.y, 0);
                     item.object.rotation.set(0, item.turn, Math.sin(item.turn * 0.7) * 0.3);
@@ -283,6 +330,7 @@ export function front(stage, { food, gold, heart, bad }) {
                 box.scale.set(width(), 1 - bounce * 0.12, 1);
                 shadow.position.x = x;
                 stage.renderer.render(scene, camera);
+                stage.vignette(ctx, view, 0.3);
             },
         };
     };
