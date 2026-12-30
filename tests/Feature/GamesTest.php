@@ -21,7 +21,7 @@ class GamesTest extends TenantTestCase
     private function turnOn(Tenant $t, array $settings = []): void
     {
         $this->actingAs($this->owner($t))->post($this->dashUrl('/game'), $settings + [
-            'game_enabled' => 1, 'game_kind' => 'catch', 'game_every_days' => 7, 'game_voucher_days' => 14,
+            'game_enabled' => 1, 'game_kind' => 'invade', 'game_every_days' => 7, 'game_voucher_days' => 14,
         ])->assertSessionHasNoErrors()->assertRedirect();
     }
 
@@ -120,7 +120,7 @@ class GamesTest extends TenantTestCase
         // a made-up score sent the moment the round starts: cut, no stars, so the three-star prize stays
         $cheat = $this->begin('cafe-a', '01000000001');
         $result = $this->end('cafe-a', $cheat['token'], 100000);
-        $this->assertLessThanOrEqual(Games::RULES['catch']['rate'] * 3, $result['score']);
+        $this->assertLessThanOrEqual(Games::RULES['invade']['rate'] * 3, $result['score']);
         $this->assertSame(0, $result['stars']);
         $this->assertFalse($result['prize']['win']);
         $this->assertSame(0, $this->as($a, fn () => $big->fresh()->won));

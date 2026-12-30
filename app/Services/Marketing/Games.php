@@ -30,7 +30,7 @@ final class Games
      * player can really make (anything above is cut).
      */
     public const RULES = [
-        'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
+        'invade' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
         'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
         'tap' => ['seconds' => 30, 'stars' => [80, 150, 220], 'rate' => 22],
     ];
@@ -72,7 +72,7 @@ final class Games
     {
         $kind = Settings::get('game_kind');
 
-        return isset(self::RULES[$kind]) ? $kind : 'catch';
+        return isset(self::RULES[$kind]) ? $kind : 'invade';
     }
 
     public static function everyDays(): int
@@ -90,7 +90,7 @@ final class Games
     /** @return array<string,string> game => its name */
     public static function names(): array
     {
-        return ['catch' => __('Catch the order'), 'run' => __('Delivery run'), 'tap' => __('Serve it hot')];
+        return ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'tap' => __('Serve it hot')];
     }
 
     /** "every day" / "every week" / "every month" */
@@ -187,7 +187,7 @@ final class Games
             if ($play->customer_id) {
                 Customer::query()->whereKey($play->customer_id)->lockForUpdate()->first();
             }
-            $rules = self::RULES[$play->game] ?? self::RULES['catch'];
+            $rules = self::RULES[$play->game] ?? self::RULES['invade'];
             $seconds = max(0, (int) $play->created_at->diffInSeconds(now()));
             if ($play->mode === 'prize') {
                 $seconds = min($seconds, $rules['seconds'] + 3);

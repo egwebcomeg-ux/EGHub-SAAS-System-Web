@@ -194,7 +194,7 @@ final class Settings
         // «العب واكسب» (App\Services\Marketing\Games): the game on /play, how often a guest gets a prize round, how long
         // a won voucher is good for, and what the first of the week's board is promised (handed over by the restaurant)
         'game_enabled' => '0',
-        'game_kind' => 'catch',       // catch | run | tap
+        'game_kind' => 'invade',      // invade | run | tap
         'game_every_days' => '7',     // 1 | 7 | 30
         'game_voucher_days' => '14',
         'game_top_prize' => '',

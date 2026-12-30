@@ -5,7 +5,7 @@
 @php
     $brand = tr($settings['brand_name'], $settings['brand_name_en']) ?: tenant()->name;
     $how = [
-        'catch' => __('Drag left and right to catch what falls. Stay away from the chili: it costs a heart.'),
+        'invade' => __('Drag left and right: the ship fires by itself. Shoot the chickens, collect what they drop and stay away from the eggs.'),
         'run' => __('Swipe left and right to change lane and swipe up to jump. Collect the orders and don’t crash.'),
         'tap' => __('Tap every order before it gets cold. The faster you tap, the more points. Don’t touch the chili.'),
     ][$kind];
@@ -56,11 +56,11 @@
     </div>
 </header>
 
-<main class="mx-auto max-w-xl space-y-4 px-4 py-5" data-play data-config="{{ json_encode($config + ['texts' => $texts]) }}">
+<main class="mx-auto max-w-xl space-y-4 px-4 py-5" data-play data-config="{{ json_encode($config + ['texts' => $texts, 'brand' => $brand]) }}">
     {{-- the start --}}
     <div class="space-y-4" data-play-intro>
         <section class="card space-y-2 text-center">
-            <p class="text-5xl" aria-hidden="true">{{ ['catch' => '🧺', 'run' => '🏃', 'tap' => '🔔'][$kind] }}</p>
+            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'tap' => '🔔'][$kind] }}</p>
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>

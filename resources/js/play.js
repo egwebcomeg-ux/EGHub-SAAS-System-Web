@@ -2,12 +2,15 @@
  * «العب واكسب» — the restaurant's game page (resources/views/menu/play.blade.php, Menu\GameController).
  *
  * One small engine (canvas, 3 hearts, a timer, points, sounds made in code) and three skill games on it:
- *   catch — drag a basket under what falls;  run — three lanes, swipe to dodge and jump;  tap — tap orders before
- *   they go cold.
- * Everything is drawn in code (emoji for the food, the restaurant's colours from the page's theme), so a restaurant
- * needs no artwork. The browser only reports the score: the server keeps the round's start, cuts a score that is too
- * high for the time played, and decides the prize.
+ *   invade — a ship shooting at waves of chickens;  run — three lanes, swipe to dodge and jump;  tap — tap orders
+ *   before they go cold.
+ * Each game has a 3D scene (resources/js/play3d, three.js) and a flat one here that is used when the 3D file does not
+ * arrive or the phone has no WebGL. Everything is drawn in code in the restaurant's colours, so it needs no artwork.
+ * The browser only reports the score: the server keeps the round's start, cuts a score that is too high for the time
+ * played, and decides the prize.
  */
+
+import { FIELD, invaders } from './play-invaders.js';
 
 const root = document.querySelector('[data-play]');
 if (root) {
@@ -35,6 +38,9 @@ function start(root) {
     };
     let guest = null;
     let busy = false;
+    // the 3D scenes are a file of their own, fetched after the page (the flat games below cover a failure)
+    let scenes = null;
+    const scenesReady = import('./play3d/index.js').then((module) => { scenes = module; }).catch(() => {});
 
     const device = (() => {
         let id = store.get('play_device');
@@ -101,6 +107,7 @@ function start(root) {
         busy = true;
         showError('');
         audio.unlock();
+        await scenesReady;
         if (cfg.try) {
             const points = await play('prize');
             stage.hidden = true;
@@ -341,7 +348,20 @@ function start(root) {
                 },
             };
             let flash = 0;
-            const game = GAMES[cfg.game](api);
+            let game = null;
+            if (scenes) {
+                try {
+                    game = scenes.round(cfg.game, api, {
+                        canvas, colors, logo, sprite, brand: cfg.brand || '', cafe: cfg.cafe, food: FOOD, gold: GOLD, heart: HEART, bad: BAD,
+                        cold: T.cold, tone: (...tune) => audio.tone(...tune),
+                    });
+                } catch (error) {
+                    // no WebGL on this phone, or the scene could not be built: the flat game
+                    console.warn(error);
+                    scenes = null;
+                }
+            }
+            game ??= GAMES[cfg.game](api);
             const point = (event) => {
                 const box = canvas.getBoundingClientRect();
                 return [event.clientX - box.left, event.clientY - box.top];
@@ -390,8 +410,13 @@ function start(root) {
                         state.over = true;
                     }
                 }
-                ctx.fillStyle = colors.back;
-                ctx.fillRect(0, 0, view.w, view.h);
+                if (game.overlay) {
+                    // the 3D street is drawn on its own canvas underneath: this one only carries the floating texts
+                    ctx.clearRect(0, 0, view.w, view.h);
+                } else {
+                    ctx.fillStyle = colors.back;
+                    ctx.fillRect(0, 0, view.w, view.h);
+                }
                 game.draw();
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
@@ -465,106 +490,37 @@ function start(root) {
 
     // ───────────────────────────── the games ─────────────────────────────
     const GAMES = {
-        /** Catch the order: a basket under what falls. Food 1–3 points, a star 5, the chili costs a heart. */
-        catch({ ctx, view, state, colors, logo, draw, add, hurt, heal }) {
-            const items = [];
-            let x = view.w / 2;
-            let target = x;
-            let spawnIn = 0.4;
-            let heartIn = 22;
-            const basket = () => clamp(view.w * 0.27, 84, 132);
-            const size = () => clamp(view.w * 0.13, 44, 62);
-            const lineY = () => view.h - Math.max(70, view.h * 0.13);
+        /**
+         * Chicken invasion, flat (the rules are in play-invaders.js): the ship follows the finger and fires by itself.
+         */
+        invade({ ctx, view, state, draw, add, hurt, heal }) {
+            const unit = () => view.h / FIELD;
+            const X = (x) => view.w / 2 + x * unit();
+            const Y = (y) => view.h - y * unit();
+            const game = invaders({
+                state, add, hurt, heal, food: FOOD, gold: GOLD, heart: HEART, tone: (...tune) => audio.tone(...tune),
+                seen: () => view.w / 2 / unit(), at: (x, y) => [X(x), Y(y)],
+            });
 
             return {
-                multiplier: () => (state.combo >= 10 ? 2 : 1),
                 pointer(type, px) {
-                    target = px;
+                    game.steer((px / Math.max(1, view.w)) * 2 - 1);
                 },
                 key(code) {
-                    target = clamp(target + (code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0) * view.w * 0.16, 0, view.w);
+                    game.nudge(code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0);
                 },
-                update(dt) {
-                    const half = basket() / 2;
-                    target = clamp(target, half, view.w - half);
-                    x += (target - x) * Math.min(1, dt * 22);
-                    spawnIn -= dt;
-                    heartIn -= dt;
-                    if (spawnIn <= 0) {
-                        spawnIn = lerp(0.62, 0.3, state.level) / (1 + state.extra * 0.4);
-                        const roll = Math.random();
-                        const badChance = Math.min(0.55, lerp(0.16, 0.42, state.level) + state.extra * 0.1);
-                        let item;
-                        if (state.mode === 'score' && state.hearts < 3 && heartIn <= 0) {
-                            heartIn = 22;
-                            item = { kind: 'heart', char: HEART };
-                        } else if (roll < badChance) {
-                            item = { kind: 'bad', char: BAD };
-                        } else if (roll < badChance + 0.07) {
-                            item = { kind: 'gold', char: GOLD, points: 5 };
-                        } else {
-                            const index = Math.floor(Math.random() * FOOD.length);
-                            item = { kind: 'good', char: FOOD[index], points: 1 + (index % 3) };
-                        }
-                        const s = size();
-                        items.push({
-                            ...item, x: lerp(s, view.w - s, Math.random()), y: -s, spin: (Math.random() - 0.5) * 3, rotation: 0,
-                            speed: view.h * (lerp(0.32, 1.02, state.level) + state.extra * 0.35) * lerp(0.9, 1.12, Math.random()),
-                        });
-                    }
-                    const y = lineY();
-                    const s = size();
-                    for (let i = items.length - 1; i >= 0; i--) {
-                        const item = items[i];
-                        item.y += item.speed * dt;
-                        item.rotation += item.spin * dt;
-                        const caught = item.y + s * 0.35 >= y - 8 && item.y <= y + 22 && Math.abs(item.x - x) < half + s * 0.2;
-                        if (caught) {
-                            items.splice(i, 1);
-                            if (item.kind === 'bad') {
-                                hurt(item.x, y - 30);
-                            } else if (item.kind === 'heart') {
-                                heal(item.x, y - 30);
-                            } else {
-                                state.combo += 1;
-                                add(item.points * (state.combo >= 10 ? 2 : 1), item.x, y - 30, item.kind);
-                            }
-                        } else if (item.y > view.h + s) {
-                            items.splice(i, 1);
-                            if (item.kind === 'good' || item.kind === 'gold') {
-                                state.combo = 0;
-                            }
-                        }
-                    }
-                },
+                update: game.update,
                 draw() {
-                    const s = size();
-                    items.forEach((item) => draw(item.char, item.x, item.y, s, item.rotation));
-                    // the basket: the restaurant's colour, its logo in the middle
-                    const w = basket();
-                    const h = w * 0.44;
-                    const y = lineY();
-                    ctx.fillStyle = 'rgba(0, 0, 0, .25)';
-                    ctx.beginPath();
-                    ctx.ellipse(x, y + h + 6, w * 0.5, 7, 0, 0, Math.PI * 2);
-                    ctx.fill();
-                    ctx.fillStyle = colors.accent;
-                    rounded(ctx, x - w / 2, y, w, h, [8, 8, h * 0.55, h * 0.55]);
-                    ctx.fillStyle = 'rgba(255, 255, 255, .92)';
-                    rounded(ctx, x - w / 2 - 5, y - 6, w + 10, 13, 7);
-                    if (logo?.complete && logo.naturalWidth) {
-                        const r = h * 0.3;
-                        ctx.fillStyle = '#fff';
-                        ctx.beginPath();
-                        ctx.arc(x, y + h * 0.56, r + 3, 0, Math.PI * 2);
-                        ctx.fill();
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.arc(x, y + h * 0.56, r, 0, Math.PI * 2);
-                        ctx.clip();
-                        const scale = Math.min((r * 2) / logo.naturalWidth, (r * 2) / logo.naturalHeight);
-                        ctx.drawImage(logo, x - (logo.naturalWidth * scale) / 2, y + h * 0.56 - (logo.naturalHeight * scale) / 2, logo.naturalWidth * scale, logo.naturalHeight * scale);
-                        ctx.restore();
+                    const u = unit();
+                    game.chickens.forEach((chicken) => draw('🐔', X(chicken.x), Y(chicken.y) + Math.sin(chicken.flap) * 2, u * (chicken.tough ? 1.1 : 0.92) * (chicken.hit > 0 ? 1.15 : 1)));
+                    game.eggs.forEach((egg) => draw('🥚', X(egg.x), Y(egg.y), u * 0.5, Math.sin(egg.turn) * 0.4));
+                    game.drops.forEach((drop) => draw(drop.char, X(drop.x), Y(drop.y), u * 0.7));
+                    game.bursts.forEach((burst) => draw('💥', X(burst.x), Y(burst.y), u * (1.3 - burst.life), 0, burst.life / 0.45));
+                    ctx.fillStyle = '#FFF3A0';
+                    game.shots.forEach((shot) => rounded(ctx, X(shot.x) - 3, Y(shot.y) - u * 0.22, 6, u * 0.44, 3));
+                    if (game.ship.safe <= 0 || Math.floor(game.ship.safe * 12) % 2 === 0) {
+                        // the rocket emoji points up and to the right: turned to point up
+                        draw('🚀', X(game.ship.x), Y(game.ship.y), u * 1.15, -Math.PI / 4 + game.ship.lean * 0.2);
                     }
                 },
             };
