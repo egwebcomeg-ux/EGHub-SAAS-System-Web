@@ -7,11 +7,14 @@
  * (5 points). What is hit answers: the runner drops into the manhole and climbs out, cones and barriers fly off, a
  * car or the gate knocks the runner back.
  *
- * The look: evening comes as the round goes on (the sky turns, the street lamps come on with a cone of light under
- * each, two moving lights follow the nearest lamps); the road is wet asphalt (a normal map, and the street mirrored in
- * it on a phone that can afford it); cars are painted metal and glass that reflect.
+ * The look: the street is lit as it is outside, by the phone's clock, and stays so for the whole round (day; a warm
+ * hour before sunset; after it the blue hour, with the street lamps on, a cone of light under each and two moving
+ * lights on the nearest lamps); the road is wet asphalt (a normal map, and the street mirrored in it on a phone that
+ * can afford it); cars are painted metal and glass that reflect.
  *
- * The scoring is that of the flat version in play.js: 2 points a second on the road, food 2, a star 5.
+ * The scoring is that of the flat version in play.js: 2 points a second on the road, food 2, a star 5. The sprint
+ * button (held, while its energy lasts: 3 seconds, 6 to fill again) makes the road half as fast again and its points
+ * double; whatever is hit ends the sprint.
  */
 import {
     BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
@@ -130,7 +133,7 @@ export function street(stage, { food, gold, heart, tone }) {
     const { accent, accentCss, onAccent, brand, cafe, sprite, drawLogo, logoMap } = stage;
     const scene = new Scene();
     const sky = new Color(0x9ad8f2);
-    const SKY = [new Color(0x9ad8f2), new Color(0xf3a66c), new Color(0x121b3d)];
+    const SKY = [new Color(0x9ad8f2), new Color(0xe79ab0), new Color(0x2c3f86)];
     scene.background = sky;
     scene.fog = new Fog(sky, 26, 88);
     const camera = new PerspectiveCamera(70, 0, 0.1, 170);
@@ -170,11 +173,11 @@ export function street(stage, { food, gold, heart, tone }) {
     });
     roadGrain.repeat.copy(roadMap.repeat);
     // wet asphalt: a little see-through, with the street mirrored underneath (the mirror is dropped on a slow phone)
-    const roadMaterial = standard(0xffffff, { map: roadMap, normalMap: roadGrain, roughness: 0.55, envMapIntensity: 0.35, transparent: true, opacity: 0.88 });
+    const roadMaterial = standard(0xffffff, { map: roadMap, normalMap: roadGrain, roughness: 0.6, envMapIntensity: 0.3, transparent: true, opacity: 0.94 });
     roadMaterial.normalScale.set(0.22, 0.22);
     const road = mesh(new PlaneGeometry(ROAD_W, ROAD_L), roadMaterial, 0, 0.012, -ROAD_L / 2 + 14);
     road.rotation.x = -Math.PI / 2;
-    const mirror = new Reflector(new PlaneGeometry(ROAD_W, ROAD_L), { textureWidth: 512, textureHeight: 512, clipBias: 0.003, color: 0x7a8088 });
+    const mirror = new Reflector(new PlaneGeometry(ROAD_W, ROAD_L), { textureWidth: 512, textureHeight: 512, clipBias: 0.003, color: 0x6a7078 });
     mirror.rotation.x = -Math.PI / 2;
     mirror.position.set(0, 0, road.position.z);
     scene.add(road, mirror);
@@ -409,7 +412,7 @@ export function street(stage, { food, gold, heart, tone }) {
     const bulbMaterial = new MeshBasicMaterial({ color: 0x555555, toneMapped: false });
     const bulbs = new InstancedMesh(new SphereGeometry(0.11, 10, 8), bulbMaterial, L_COUNT * 2);
     const coneMaterial = beam(0xffd9a0, 0);
-    const cones = new InstancedMesh(new ConeGeometry(1.7, 4.1, 18, 1, true).translate(0, -2.05, 0), coneMaterial, L_COUNT * 2);
+    const cones = new InstancedMesh(new ConeGeometry(1.25, 4.1, 18, 1, true).translate(0, -2.05, 0), coneMaterial, L_COUNT * 2);
     posts.frustumCulled = bulbs.frustumCulled = cones.frustumCulled = false;
     scene.add(posts, bulbs, cones);
     const lamps = [];
@@ -436,15 +439,15 @@ export function street(stage, { food, gold, heart, tone }) {
         evening = n;
         n < 0.5 ? sky.lerpColors(SKY[0], SKY[1], n * 2) : sky.lerpColors(SKY[1], SKY[2], n * 2 - 1);
         scene.fog.color.copy(sky);
-        air.intensity = lerp(1.7, 0.5, n);
-        sun.intensity = lerp(1.7, 0.12, n);
+        air.intensity = lerp(1.7, 0.8, n);
+        sun.intensity = lerp(1.7, 0.3, n);
         sun.color.lerpColors(SUN[0], SUN[1], Math.min(1, n * 2));
         const lit = clamp(n * 2 - 0.5, 0, 1);
         bulbMaterial.color.lerpColors(BULB[0], BULB[1], lit);
-        coneMaterial.opacity = stage.quality.high ? lit * 0.17 : 0;
-        glows.forEach((light) => { light.intensity = lit * 55; });
+        coneMaterial.opacity = stage.quality.high ? lit * 0.07 : 0;
+        glows.forEach((light) => { light.intensity = lit * 38; });
         roadMaterial.envMapIntensity = lerp(0.35, 0.08, n);
-        stage.grade(`saturate(${(1.14 - n * 0.06).toFixed(2)}) contrast(${(1.05 + n * 0.07).toFixed(2)})`, lerp(1, 1.25, n));
+        stage.grade(`saturate(${(1.08 - n * 0.04).toFixed(2)}) contrast(${(1.03 + n * 0.04).toFixed(2)})`, lerp(1, 1.2, n));
     };
     const scroll = (by) => {
         roadMap.offset.y = (roadMap.offset.y + by / TILE) % 1;
@@ -713,9 +716,19 @@ export function street(stage, { food, gold, heart, tone }) {
         }
     };
 
-    return ({ ctx, view, state, add, hurt, heal }) => {
+    return ({ ctx, view, state, add, hurt, heal, float }) => {
         things.forEach(drop);
         evening = -1;
+        const clock = new Date();
+        const hour = clock.getHours() + clock.getMinutes() / 60;
+        // 0 by day, 1 from the blue hour on: it turns between 16:30 and 18:30, and back between 5:00 and 6:30
+        const light = hour < 12 ? 1 - smooth(clamp((hour - 5) / 1.5, 0, 1)) : smooth(clamp((hour - 16.5) / 2, 0, 1));
+        // the sprint: the finger holding its button, what is left of its energy, and 0 → 1 as it takes hold
+        let sprintBy = null;
+        let dashing = false;
+        let energy = 1;
+        let boost = 0;
+        const button = () => ({ x: view.w - 56, y: view.h - 66, r: 34 });
         things = [];
         let lane = 1;
         let x = 0;
@@ -778,9 +791,25 @@ export function street(stage, { food, gold, heart, tone }) {
 
         return {
             overlay: true,
-            pointer(type, px, py) {
+            pointer(type, px, py, id) {
+                const b = button();
+                if (type === 'down' && sprintBy === null && Math.hypot(px - b.x, py - b.y) < b.r + 12) {
+                    sprintBy = id;
+
+                    return;
+                }
+                if (id === sprintBy) {
+                    // the other thumb keeps steering while this one holds the button
+                    if (type === 'up') {
+                        sprintBy = null;
+                    }
+
+                    return;
+                }
                 if (type === 'down') {
-                    gesture = { x: px, y: py, done: false };
+                    gesture = { id, x: px, y: py, done: false };
+                } else if (gesture && gesture.id !== id) {
+                    return;
                 } else if (gesture && !gesture.done) {
                     const dx = px - gesture.x;
                     const dy = py - gesture.y;
@@ -802,9 +831,30 @@ export function street(stage, { food, gold, heart, tone }) {
             key(code) {
                 code === 'ArrowLeft' ? move(-1) : code === 'ArrowRight' ? move(1) : code === 'ArrowDown' ? duck() : hop();
             },
+            /** A finger the phone took away (a call, a gesture of the system). */
+            release(id) {
+                if (id === sprintBy) {
+                    sprintBy = null;
+                }
+                if (gesture?.id === id) {
+                    gesture = null;
+                }
+            },
             update(dt) {
+                if (!dashing && sprintBy !== null && energy > 0.2 && fall <= 0) {
+                    dashing = true;
+                    tone(620, 0.16, 'triangle', 0.06);
+                    float('×2', button().x, button().y - 52, '#FFD54A');
+                } else if (dashing && (sprintBy === null || energy <= 0 || fall > 0)) {
+                    // out of energy: the button has to be pressed again
+                    dashing = false;
+                    sprintBy = null;
+                }
+                energy = clamp(energy + (dashing ? -dt / 3 : dt / 6), 0, 1);
+                boost += ((dashing ? 1 : 0) - boost) * Math.min(1, dt * 6);
+                const pace = 1 + boost * 0.5;
                 // the road stands still while the runner is down the manhole
-                const by = fall > FALL * 0.35 ? 0 : speed() * dt;
+                const by = fall > FALL * 0.35 ? 0 : speed() * pace * dt;
                 fall = Math.max(0, fall - dt);
                 slide = Math.max(0, slide - dt);
                 stumble = Math.max(0, stumble - dt);
@@ -813,12 +863,13 @@ export function street(stage, { food, gold, heart, tone }) {
                 x += (LANES[lane] - x) * Math.min(1, dt * 14);
                 jump = Math.max(0, jump - dt);
                 safe = Math.max(0, safe - dt);
-                travelled += dt * 2;
+                travelled += dt * 2 * (1 + boost);
                 if (travelled >= 1) {
                     travelled -= 1;
                     add(1);
                 }
-                rowIn -= dt;
+                // rows come as fast as the road does, so a sprint meets them just as far apart
+                rowIn -= dt * pace;
                 heartIn -= dt;
                 if (rowIn <= 0) {
                     rowIn = lerp(0.95, 0.56, state.level) / (1 + state.extra * 0.25);
@@ -856,6 +907,8 @@ export function street(stage, { food, gold, heart, tone }) {
                     } else if (safe <= 0 && (thing.kind === 'car' || (thing.kind === 'low' && up < 0.45) || (thing.kind === 'high' && slide <= 0))) {
                         thing.hit = true;
                         safe = 1.2;
+                        dashing = false;
+                        sprintBy = null;
                         hurt(sx, sy);
                         if (thing.model === 'hole') {
                             fall = FALL;
@@ -873,12 +926,21 @@ export function street(stage, { food, gold, heart, tone }) {
             draw() {
                 stage.fit(view, camera, fov);
                 stage.frame();
-                // evening comes between the 8th and the 26th second, and it stays night for whoever plays on
-                dusk(smooth(clamp((state.time - 8) / 18, 0, 1)));
+                // a sprint opens the view a little
+                const wide = fov(camera.aspect) + boost * 7;
+                if (Math.abs(camera.fov - wide) > 0.05) {
+                    camera.fov = wide;
+                    camera.updateProjectionMatrix();
+                }
+                if (mirror.visible !== stage.quality.high) {
+                    // the lamps' cones go with the costly parts
+                    evening = -1;
+                }
+                dusk(light);
                 if (mirror.visible !== stage.quality.high) {
                     mirror.visible = stage.quality.high;
                     roadMaterial.transparent = stage.quality.high;
-                    roadMaterial.opacity = stage.quality.high ? 0.88 : 1;
+                    roadMaterial.opacity = stage.quality.high ? 0.94 : 1;
                     roadMaterial.needsUpdate = true;
                 }
                 const up = height();
@@ -889,7 +951,7 @@ export function street(stage, { food, gold, heart, tone }) {
                 runner.position.set(x, up - down * 1.7 + (up > 0 || low > 0 ? 0 : Math.abs(Math.cos(stride)) * 0.05), fall > 0 ? fallZ * Math.min(1, down * 2) : 0);
                 runner.rotation.z = (LANES[lane] - x) * -0.12;
                 // lying back to slide under the gate; thrown back by a car
-                runner.rotation.x = low * 1.3 + (stumble > 0 ? (stumble / 0.45) * 0.6 : 0) + (up > 0 ? -0.12 : -0.06);
+                runner.rotation.x = low * 1.3 + (stumble > 0 ? (stumble / 0.45) * 0.6 : 0) + (up > 0 ? -0.12 : -0.06) - boost * 0.16;
                 runner.scale.setScalar(1 - down * 0.25);
                 limbs.legs.forEach((leg, i) => {
                     leg.rotation.x = (i ? 1 : -1) * swing;
@@ -918,7 +980,29 @@ export function street(stage, { food, gold, heart, tone }) {
                 camera.position.set(x * 0.62, 3.75, 6.9);
                 camera.lookAt(x * 0.42, 1.75, -9.5);
                 stage.renderer.render(scene, camera);
-                stage.vignette(ctx, view, 0.22 + evening * 0.2);
+                stage.vignette(ctx, view, 0.12 + evening * 0.1);
+                // the sprint button: a ring of what is left of its energy
+                const b = button();
+                ctx.save();
+                ctx.globalAlpha = dashing || energy > 0.2 ? 1 : 0.55;
+                ctx.fillStyle = dashing ? stage.accentCss : 'rgba(0, 0, 0, .45)';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.lineWidth = 5;
+                ctx.strokeStyle = 'rgba(255, 255, 255, .28)';
+                ctx.stroke();
+                ctx.strokeStyle = '#FFD54A';
+                ctx.beginPath();
+                ctx.arc(b.x, b.y, b.r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * energy);
+                ctx.stroke();
+                ctx.font = '28px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                // for a phone that draws the sign as a plain letter
+                ctx.fillStyle = dashing ? stage.onAccent : '#FFD54A';
+                ctx.fillText('⚡', b.x, b.y + 2);
+                ctx.restore();
             },
         };
     };

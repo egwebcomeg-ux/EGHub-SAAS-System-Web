@@ -400,9 +400,10 @@ function start(root) {
                 const box = canvas.getBoundingClientRect();
                 return [event.clientX - box.left, event.clientY - box.top];
             };
-            const onDown = (event) => { event.preventDefault(); running && game.pointer('down', ...point(event)); };
-            const onMove = (event) => { running && game.pointer('move', ...point(event)); };
-            const onUp = (event) => { running && game.pointer('up', ...point(event)); };
+            const onDown = (event) => { event.preventDefault(); running && game.pointer('down', ...point(event), event.pointerId); };
+            const onMove = (event) => { running && game.pointer('move', ...point(event), event.pointerId); };
+            const onUp = (event) => { running && game.pointer('up', ...point(event), event.pointerId); };
+            const onCancel = (event) => { game.release?.(event.pointerId); };
             const onKey = (event) => {
                 if (running && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(event.code)) {
                     event.preventDefault();
@@ -412,6 +413,7 @@ function start(root) {
             canvas.addEventListener('pointerdown', onDown);
             canvas.addEventListener('pointermove', onMove);
             canvas.addEventListener('pointerup', onUp);
+            canvas.addEventListener('pointercancel', onCancel);
             window.addEventListener('keydown', onKey);
             window.addEventListener('resize', resize);
             let running = false;
@@ -506,6 +508,7 @@ function start(root) {
                 canvas.removeEventListener('pointerdown', onDown);
                 canvas.removeEventListener('pointermove', onMove);
                 canvas.removeEventListener('pointerup', onUp);
+                canvas.removeEventListener('pointercancel', onCancel);
                 window.removeEventListener('keydown', onKey);
                 window.removeEventListener('resize', resize);
                 hud.count.textContent = T.sending;
