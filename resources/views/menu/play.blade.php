@@ -6,8 +6,8 @@
     $brand = tr($settings['brand_name'], $settings['brand_name_en']) ?: tenant()->name;
     $how = [
         'invade' => __('Drag left and right: the ship fires by itself. Shoot the chickens, collect what they drop and stay away from the eggs.'),
-        'run' => __('Swipe left and right to change lane and swipe up to jump. Collect the orders and don’t crash.'),
-        'tap' => __('Tap every order before it gets cold. The faster you tap, the more points. Don’t touch the chili.'),
+        'run' => __('Swipe left and right to change lane, up to jump and down to slide under the gate. Collect the orders and deliver to the customers.'),
+        'catch' => __('Drag left and right to catch what falls. Stay away from the chili: it costs a heart.'),
     ][$kind];
     $every = \App\Services\Marketing\Games::everyLabel();
     $texts = [
@@ -17,7 +17,7 @@
         'won' => __('You won'), 'luck' => __('Better luck next time'), 'code' => __('Your code'), 'until' => __('Good until :date', ['date' => '__D__']),
         'scoreOnly' => __('Your score is on this week’s board.'), 'next' => __('Your next prize round: :date', ['date' => '__D__']),
         'rank' => __('You are number :rank this week', ['rank' => '__R__']), 'copied' => __('Copied'),
-        'tried' => __('This was a try: nothing was recorded.'), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
+        'tried' => __('This was a try: nothing was recorded.'), 'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp
 
@@ -60,7 +60,7 @@
     {{-- the start --}}
     <div class="space-y-4" data-play-intro>
         <section class="card space-y-2 text-center">
-            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'tap' => '🔔'][$kind] }}</p>
+            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺'][$kind] }}</p>
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>
@@ -84,7 +84,7 @@
                         </li>
                     @endforeach
                 </ul>
-                <p class="mt-2 text-xs m-muted">{{ __('One prize round :every for each mobile number. The better you play, the better the prizes you can get. After that you play for the board.', ['every' => $every]) }}</p>
+                <p class="mt-2 text-xs m-muted">{{ __('One prize round :every for each mobile number. The better you play in its :seconds seconds, the better the prizes you can get. When they are up you play on for the board.', ['every' => $every, 'seconds' => $config['seconds']]) }}</p>
                 @if ($settings['game_top_prize'] !== '')
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-top>🏆 {{ __('First of the week: :prize', ['prize' => $settings['game_top_prize']]) }}</p>
                 @endif
@@ -120,6 +120,7 @@
         <section class="card space-y-3 text-center">
             <div class="flex justify-center gap-2" data-play-stars aria-hidden="true"><span class="play-star">⭐</span><span class="play-star">⭐</span><span class="play-star">⭐</span></div>
             <p class="text-4xl font-black tabular-nums"><span data-play-score>0</span> <span class="text-base font-bold m-muted">{{ __('Points') }}</span></p>
+            <p class="text-sm font-semibold m-muted" data-play-more hidden></p>
             <p class="text-sm font-semibold m-muted" data-play-rank hidden></p>
         </section>
         <section class="card space-y-3 text-center" data-play-prize hidden>

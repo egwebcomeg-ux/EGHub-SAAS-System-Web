@@ -10,10 +10,10 @@
     $games = \App\Services\Marketing\Games::names();
     $about = [
         'invade' => __('Like Chicken Invaders: a ship in your colour with your logo shoots at waves of chickens and dodges their eggs. 30 seconds.'),
-        'run' => __('A delivery runner on three lanes: swipe to dodge cars, jump the cones and collect orders. 40 seconds.'),
-        'tap' => __('Orders pop up and the guest taps each one before it goes cold. 30 seconds.'),
+        'run' => __('A delivery runner on a street like ours: dodge the cars, jump the cones and the manholes, slide under the gate and deliver to the customers. 40 seconds.'),
+        'catch' => __('A chef holds a box in your colour to catch the food that falls, and stays away from the chili. 30 seconds.'),
     ];
-    $icons = ['invade' => '🐔', 'run' => '🏃', 'tap' => '🔔'];
+    $icons = ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺'];
     $weights = (int) $prizes->where('is_active', true)->sum('weight');
 @endphp
 <x-dash.page-header :title="__('Play & win')" :help="__('A short game on your own link, in your name and colours. A guest leaves a name and a mobile, plays, and wins a voucher for the next order. You choose the game and the prizes.')">

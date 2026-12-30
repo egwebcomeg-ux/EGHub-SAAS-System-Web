@@ -3,16 +3,18 @@
  * lines, shutters and air conditioners, shop fronts with Arabic signs, hanging signs, palms, minarets, dishes and
  * water tanks on the roofs. The restaurant is in it: its name on some shop fronts, its logo and colour on the hanging
  * signs and on the box the delivery runner carries. Cars, a taxi, a microbus and a tuk-tuk have to be dodged; cones,
- * barriers and open manholes can be jumped.
+ * barriers and open manholes are jumped; a scaffold gate is slid under. A customer waving on the road is a delivery
+ * (5 points). What is hit answers: the runner drops into the manhole and climbs out, cones and barriers fly off, a
+ * car or the gate knocks the runner back.
  *
- * The rules are those of the flat version in play.js: 2 points a second on the road, food 2, a star 5.
+ * The scoring is that of the flat version in play.js: 2 points a second on the road, food 2, a star 5.
  */
 import {
     BoxGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Fog, Group, HemisphereLight,
     InstancedMesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, RingGeometry, Scene, SphereGeometry, Color,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { models } from './models.js';
+import { model, models } from './models.js';
 import { between, clamp, fitText, lambert, lerp, mesh, part, pick, texture } from './stage.js';
 
 const ROAD_W = 5.4;
@@ -21,6 +23,8 @@ const TILE = 8;
 const LANES = [-1.5, 0, 1.5];
 const SPAWN_Z = -74;
 const JUMP = 0.62;
+const SLIDE = 0.75;
+const FALL = 0.8;
 
 /** Two floors by two flats of an apartment block: plaster or red brick, balconies with washing, shutters, an AC. */
 function drawFacade(c, w, h, wall, seed) {
@@ -450,6 +454,24 @@ export function street(stage, { food, gold, heart, tone }) {
             c.fillRect(i * 32, 0, 32, h);
         }
     });
+    const lowSign = texture(256, 84, (c, w, h) => {
+        c.fillStyle = '#ffd21f';
+        c.fillRect(0, 0, w, h);
+        c.fillStyle = '#1b1b1b';
+        for (let i = -2; i < 12; i++) {
+            c.beginPath();
+            c.moveTo(i * 32, h);
+            c.lineTo(i * 32 + 16, h);
+            c.lineTo(i * 32 + 16 + 20, h - 20);
+            c.lineTo(i * 32 + 20, h - 20);
+            c.fill();
+        }
+        c.fillRect(0, 0, w, 8);
+        c.textAlign = 'center';
+        c.textBaseline = 'middle';
+        c.font = '900 44px sans-serif';
+        c.fillText('▼  ▼  ▼', w / 2, 36);
+    });
     const MAKE = {
         car() {
             const group = new Group();
@@ -520,6 +542,41 @@ export function street(stage, { food, gold, heart, tone }) {
 
             return group;
         },
+        gate() {
+            // a scaffold gate across the lane: too low to run under, too high to jump
+            const group = new Group();
+            const pole = lambert(0x8a8f96);
+            group.add(
+                part(pole, -0.66, 1.0, 0, 0.08, 2.0, 0.08), part(pole, 0.66, 1.0, 0, 0.08, 2.0, 0.08), part(pole, -0.66, 0.03, 0, 0.14, 0.06, 0.6), part(pole, 0.66, 0.03, 0, 0.14, 0.06, 0.6),
+                mesh(new BoxGeometry(1.5, 0.5, 0.1), new MeshBasicMaterial({ map: lowSign }), 0, 1.42, 0),
+                part(pole, 0, 1.98, 0, 1.4, 0.08, 0.08),
+            );
+
+            return group;
+        },
+        customer() {
+            // someone waiting for the order, waving, a star over the head
+            const group = new Group();
+            const skin = lambert(0xe3ac7f);
+            const shirt = lambert(pick([0x2a6fb8, 0x8e44ad, 0x1f8a55, 0xd35400]));
+            const dark = lambert(0x2b2f36);
+            const eye = new MeshBasicMaterial({ color: 0x1b1b1b });
+            const arm = new Group();
+            arm.position.set(0.33, 1.38, 0);
+            arm.add(mesh(new BoxGeometry(0.13, 0.55, 0.14).translate(0, 0.27, 0), shirt), mesh(new SphereGeometry(0.085, 10, 8).translate(0, 0.6, 0), skin));
+            const star = model('⭐');
+            star.position.y = 2.45;
+            star.scale.setScalar(0.55);
+            group.add(
+                part(dark, -0.13, 0.4, 0, 0.18, 0.8, 0.2), part(dark, 0.13, 0.4, 0, 0.18, 0.8, 0.2), part(shirt, 0, 1.12, 0, 0.52, 0.64, 0.28), part(shirt, -0.33, 1.12, 0, 0.13, 0.55, 0.14),
+                mesh(new SphereGeometry(0.2, 16, 12), skin, 0, 1.66, 0), mesh(new SphereGeometry(0.205, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), dark, 0, 1.68, -0.02),
+                mesh(new SphereGeometry(0.028, 8, 6), eye, -0.075, 1.68, 0.185), mesh(new SphereGeometry(0.028, 8, 6), eye, 0.075, 1.68, 0.185),
+                arm, star,
+            );
+            group.userData = { arm, star };
+
+            return group;
+        },
         hole() {
             // an open manhole, its cover beside it
             const group = new Group();
@@ -534,7 +591,7 @@ export function street(stage, { food, gold, heart, tone }) {
         },
     };
     const props = models(scene);
-    const DEPTH = { car: 1.55, taxi: 1.55, bus: 1.75, tuk: 1.15 };
+    const DEPTH = { car: 1.55, taxi: 1.55, bus: 1.75, tuk: 1.15, gate: 0.55 };
     const pool = {};
     let things = [];
     const put = (thing) => {
@@ -542,6 +599,7 @@ export function street(stage, { food, gold, heart, tone }) {
         const object = thing.model ? (pool[key]?.pop() ?? MAKE[thing.model]()) : props.take(thing.char);
         object.visible = true;
         object.position.set(LANES[thing.lane], thing.model ? 0 : 1.05, SPAWN_Z);
+        object.rotation.set(0, 0, 0);
         if (thing.model) {
             scene.add(object);
         } else {
@@ -571,15 +629,28 @@ export function street(stage, { food, gold, heart, tone }) {
         let heartIn = 15;
         let gesture = null;
         let stride = 0;
+        let slide = 0;
+        // falling into a manhole (the road stops while the runner is in it); knocked back by a car or the gate
+        let fall = 0;
+        let fallZ = 0;
+        let stumble = 0;
         const speed = () => lerp(13, 22, state.level) + state.extra * 6;
         const height = () => (jump > 0 ? Math.sin((Math.PI * (JUMP - jump)) / JUMP) * 1.35 : 0);
         const move = (by) => {
             lane = clamp(lane + by, 0, 2);
         };
         const hop = () => {
-            if (jump <= 0) {
+            if (jump <= 0 && fall <= 0) {
                 jump = JUMP;
+                slide = 0;
                 tone(420, 0.12, 'sine', 0.06);
+            }
+        };
+        const duck = () => {
+            if (slide <= 0 && fall <= 0) {
+                slide = SLIDE;
+                jump = 0;
+                tone(240, 0.14, 'sine', 0.06);
             }
         };
         const row = () => {
@@ -589,13 +660,20 @@ export function street(stage, { food, gold, heart, tone }) {
             [0, 1, 2].sort(() => Math.random() - 0.5).forEach((l, i) => {
                 if (i < blocked) {
                     const roll = Math.random();
-                    put(roll < 0.4 ? { kind: 'car', model: pick(['car', 'car', 'taxi', 'bus', 'tuk']), lane: l } : { kind: 'low', model: roll < 0.62 ? 'cones' : roll < 0.82 ? 'barrier' : 'hole', lane: l });
+                    if (roll < 0.36) {
+                        put({ kind: 'car', model: pick(['car', 'car', 'taxi', 'bus', 'tuk']), lane: l });
+                    } else if (roll < 0.8 || state.time < 4) {
+                        put({ kind: 'low', model: roll < 0.52 ? 'cones' : roll < 0.66 ? 'barrier' : 'hole', lane: l });
+                    } else {
+                        put({ kind: 'high', model: 'gate', lane: l });
+                    }
                 } else if (state.mode === 'score' && state.hearts < 3 && heartIn <= 0) {
                     heartIn = 15;
                     put({ kind: 'heart', char: heart, lane: l });
                 } else if (Math.random() < 0.6) {
-                    const isGold = Math.random() < 0.1;
-                    put({ kind: isGold ? 'gold' : 'good', char: isGold ? gold : pick(food), points: isGold ? 5 : 2, lane: l });
+                    const roll = Math.random();
+                    // one in ten is worth 5: a star, or a customer waiting for the order
+                    put(roll < 0.05 ? { kind: 'gold', model: 'customer', points: 5, lane: l } : roll < 0.1 ? { kind: 'gold', char: gold, points: 5, lane: l } : { kind: 'good', char: pick(food), points: 2, lane: l });
                 }
             });
         };
@@ -611,9 +689,9 @@ export function street(stage, { food, gold, heart, tone }) {
                     if (Math.abs(dx) > 26 && Math.abs(dx) > Math.abs(dy)) {
                         gesture.done = true;
                         move(dx > 0 ? 1 : -1);
-                    } else if (dy < -26) {
+                    } else if (Math.abs(dy) > 26) {
                         gesture.done = true;
-                        hop();
+                        dy < 0 ? hop() : duck();
                     } else if (type === 'up') {
                         // a tap: the side of the screen picks the lane, the middle jumps
                         px < view.w / 3 ? move(-1) : px > (view.w * 2) / 3 ? move(1) : hop();
@@ -624,10 +702,14 @@ export function street(stage, { food, gold, heart, tone }) {
                 }
             },
             key(code) {
-                code === 'ArrowLeft' ? move(-1) : code === 'ArrowRight' ? move(1) : hop();
+                code === 'ArrowLeft' ? move(-1) : code === 'ArrowRight' ? move(1) : code === 'ArrowDown' ? duck() : hop();
             },
             update(dt) {
-                const by = speed() * dt;
+                // the road stands still while the runner is down the manhole
+                const by = fall > FALL * 0.35 ? 0 : speed() * dt;
+                fall = Math.max(0, fall - dt);
+                slide = Math.max(0, slide - dt);
+                stumble = Math.max(0, stumble - dt);
                 scroll(by);
                 stride += by * 0.62;
                 x += (LANES[lane] - x) * Math.min(1, dt * 14);
@@ -648,6 +730,12 @@ export function street(stage, { food, gold, heart, tone }) {
                 for (let i = things.length - 1; i >= 0; i--) {
                     const thing = things[i];
                     thing.z += by;
+                    if (thing.kick) {
+                        // knocked off the road
+                        thing.kick.y += thing.kick.up * dt;
+                        thing.kick.up -= 14 * dt;
+                        thing.kick.turn += dt * 9;
+                    }
                     if (thing.z > 9) {
                         drop(thing);
                         things.splice(i, 1);
@@ -667,20 +755,35 @@ export function street(stage, { food, gold, heart, tone }) {
                         drop(thing);
                         things.splice(i, 1);
                         heal(sx, sy);
-                    } else if (safe <= 0 && (thing.kind === 'car' || up < 0.45)) {
+                    } else if (safe <= 0 && (thing.kind === 'car' || (thing.kind === 'low' && up < 0.45) || (thing.kind === 'high' && slide <= 0))) {
                         thing.hit = true;
                         safe = 1.2;
                         hurt(sx, sy);
+                        if (thing.model === 'hole') {
+                            fall = FALL;
+                            fallZ = thing.z;
+                            jump = 0;
+                            slide = 0;
+                        } else if (thing.kind === 'low') {
+                            thing.kick = { y: 0, up: 6, turn: 0, side: lane === 0 ? 1 : lane === 2 ? -1 : (Math.random() < 0.5 ? -1 : 1) };
+                        } else {
+                            stumble = 0.45;
+                        }
                     }
                 }
             },
             draw() {
                 stage.fit(view, camera, fov);
                 const up = height();
-                const swing = up > 0 ? 0.55 : Math.sin(stride) * 0.95;
-                runner.position.set(x, up + (up > 0 ? 0 : Math.abs(Math.cos(stride)) * 0.05), 0);
+                // 0 → 1 → 0 through a slide, and through a fall into a manhole
+                const low = slide > 0 ? Math.min(1, Math.min(SLIDE - slide, slide) * 7) : 0;
+                const down = fall > 0 ? Math.sin((Math.PI * (FALL - fall)) / FALL) : 0;
+                const swing = low > 0 || down > 0 ? 0.25 : up > 0 ? 0.55 : Math.sin(stride) * 0.95;
+                runner.position.set(x, up - down * 1.7 + (up > 0 || low > 0 ? 0 : Math.abs(Math.cos(stride)) * 0.05), fall > 0 ? fallZ * Math.min(1, down * 2) : 0);
                 runner.rotation.z = (LANES[lane] - x) * -0.12;
-                runner.rotation.x = up > 0 ? -0.12 : -0.06;
+                // lying back to slide under the gate; thrown back by a car
+                runner.rotation.x = low * 1.3 + (stumble > 0 ? (stumble / 0.45) * 0.6 : 0) + (up > 0 ? -0.12 : -0.06);
+                runner.scale.setScalar(1 - down * 0.25);
                 limbs.legs.forEach((leg, i) => {
                     leg.rotation.x = (i ? 1 : -1) * swing;
                 });
@@ -689,9 +792,17 @@ export function street(stage, { food, gold, heart, tone }) {
                 });
                 runner.visible = safe <= 0 || Math.floor(safe * 12) % 2 === 0;
                 shadow.position.x = x;
-                shadow.scale.setScalar(1 - up * 0.3);
+                shadow.scale.setScalar(Math.max(0.01, 1 - up * 0.3 - down));
                 things.forEach((thing) => {
                     thing.object.position.z = thing.z;
+                    if (thing.kick) {
+                        thing.object.position.set(LANES[thing.lane] + thing.kick.side * thing.kick.turn * 0.25, Math.max(0, thing.kick.y), thing.z);
+                        thing.object.rotation.set(thing.kick.turn, 0, thing.kick.turn * 0.6);
+                    }
+                    if (thing.model === 'customer') {
+                        thing.object.userData.arm.rotation.z = -0.5 + Math.sin(state.time * 9 + thing.phase) * 0.45;
+                        thing.object.userData.star.rotation.y = state.time * 3;
+                    }
                     if (!thing.model) {
                         thing.object.position.y = 1.05 + Math.sin(state.time * 4 + thing.phase) * 0.12;
                         thing.object.rotation.y = state.time * 2.4 + thing.phase;

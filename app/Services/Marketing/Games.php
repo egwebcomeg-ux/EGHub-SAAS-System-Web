@@ -32,7 +32,7 @@ final class Games
     public const RULES = [
         'invade' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
         'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
-        'tap' => ['seconds' => 30, 'stars' => [80, 150, 220], 'rate' => 22],
+        'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
     ];
 
     /** How often a guest gets a prize round: every day, every week, every month. */
@@ -90,7 +90,7 @@ final class Games
     /** @return array<string,string> game => its name */
     public static function names(): array
     {
-        return ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'tap' => __('Serve it hot')];
+        return ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order')];
     }
 
     /** "every day" / "every week" / "every month" */

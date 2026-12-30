@@ -3,12 +3,12 @@
  * rules and the scoring are those of the flat games in play.js, which stay as the fallback when this file does not
  * arrive or the phone has no WebGL.
  */
-import { counter } from './counter.js';
+import { front } from './front.js';
 import { space } from './space.js';
 import { createStage } from './stage.js';
 import { street } from './street.js';
 
-const SCENES = { invade: space, run: street, tap: counter };
+const SCENES = { invade: space, run: street, catch: front };
 const built = {};
 let stage = null;
 

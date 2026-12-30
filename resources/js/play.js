@@ -2,8 +2,10 @@
  * «العب واكسب» — the restaurant's game page (resources/views/menu/play.blade.php, Menu\GameController).
  *
  * One small engine (canvas, 3 hearts, a timer, points, sounds made in code) and three skill games on it:
- *   invade — a ship shooting at waves of chickens;  run — three lanes, swipe to dodge and jump;  tap — tap orders
- *   before they go cold.
+ *   invade — a ship shooting at waves of chickens;  run — three lanes: dodge, jump and slide;  catch — a box under
+ *   what falls.
+ * A prize round does not stop when its time is up: its score is kept for the prize and the guest plays on, for the
+ * board, until the hearts run out.
  * Each game has a 3D scene (resources/js/play3d, three.js) and a flat one here that is used when the 3D file does not
  * arrive or the phone has no WebGL. Everything is drawn in code in the restaurant's colours, so it needs no artwork.
  * The browser only reports the score: the server keeps the round's start, cuts a score that is too high for the time
@@ -109,10 +111,11 @@ function start(root) {
         audio.unlock();
         await scenesReady;
         if (cfg.try) {
-            const points = await play('prize');
+            const played = await play('prize');
+            const points = played.prizeScore ?? played.score;
             stage.hidden = true;
             busy = false;
-            show({ score: points, stars: cfg.stars.filter((from) => points >= from).length, tried: true }, points);
+            show({ score: points, stars: cfg.stars.filter((from) => points >= from).length, tried: true, more: played.score - points }, points);
             return;
         }
         let round;
@@ -125,13 +128,36 @@ function start(root) {
         }
         store.set('play_name', guest.name);
         store.set('play_phone', guest.phone);
-        const score = await play(round.mode);
-        let outcome = null;
-        for (let attempt = 0; attempt < 3 && !outcome; attempt++) {
-            try {
-                outcome = await post(cfg.finishUrl.replace('__TOKEN__', round.token), { score });
-            } catch {
-                await new Promise((resolve) => setTimeout(resolve, 1500));
+        const send = async (token, score) => {
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    return await post(cfg.finishUrl.replace('__TOKEN__', token), { score });
+                } catch {
+                    await new Promise((resolve) => setTimeout(resolve, 1500));
+                }
+            }
+
+            return null;
+        };
+        // when the prize round's time is up its score goes to the server at once, and a board round is opened for
+        // what the guest makes after it
+        let prize = null;
+        let after = null;
+        const played = await play(round.mode, (points) => {
+            prize = send(round.token, points);
+            after = prize.then(() => post(cfg.startUrl, { ...guest, device })).catch(() => null);
+        });
+        const score = played.prizeScore ?? played.score;
+        let outcome;
+        if (played.prizeScore === null) {
+            outcome = await send(round.token, played.score);
+        } else {
+            outcome = await prize;
+            const board = await after;
+            const more = played.score - played.prizeScore;
+            const second = board?.mode === 'score' ? await send(board.token, more) : null;
+            if (outcome) {
+                outcome = { ...outcome, more, rank: second?.rank ?? outcome.rank, board: second?.board ?? outcome.board };
             }
         }
         stage.hidden = true;
@@ -148,6 +174,9 @@ function start(root) {
         const rank = $('[data-play-rank]');
         $('[data-play-score]').textContent = outcome ? outcome.score : score;
         document.querySelectorAll('[data-play-stars] .play-star').forEach((star, i) => star.classList.toggle('on', !!outcome && i < outcome.stars));
+        const more = $('[data-play-more]');
+        more.hidden = !(outcome?.more > 0);
+        more.textContent = outcome?.more > 0 ? T.more.replace('__N__', outcome.more) : '';
         prizeBox.hidden = true;
         note.hidden = true;
         rank.hidden = true;
@@ -280,8 +309,11 @@ function start(root) {
         ctx.fill();
     }
 
-    /** Plays one round and resolves with its score. */
-    function play(mode) {
+    /**
+     * Plays one round and resolves with its score, and with the score the prize round ended on when the guest played
+     * on after it (onPrizeOver is called at that moment).
+     */
+    function play(mode, onPrizeOver = null) {
         return new Promise((resolve) => {
             const ctx = canvas.getContext('2d');
             const hud = {
@@ -305,10 +337,12 @@ function start(root) {
             resize();
             const state = {
                 mode, score: 0, hearts: 3, combo: 0, time: 0, over: false,
+                // the score when the prize round's time ran out (the guest plays on after it), or null
+                prizeScore: null,
                 // 0 → 1 over the prize round (or the first 45 seconds of a board round): how hard the game is now
-                get level() { return Math.min(1, this.time / (mode === 'prize' ? cfg.seconds : 45)); },
-                // keeps growing after that in a board round, so it always ends
-                get extra() { return mode === 'prize' ? 0 : Math.max(0, (this.time - 45) / 60); },
+                get level() { return this.prizeScore !== null ? 1 : Math.min(1, this.time / (this.mode === 'prize' ? cfg.seconds : 45)); },
+                // keeps growing after that, so a round always ends
+                get extra() { return this.prizeScore !== null ? (this.time - cfg.seconds) / 60 : this.mode === 'prize' ? 0 : Math.max(0, (this.time - 45) / 60); },
             };
             const floats = [];
             const api = {
@@ -370,7 +404,7 @@ function start(root) {
             const onMove = (event) => { running && game.pointer('move', ...point(event)); };
             const onUp = (event) => { running && game.pointer('up', ...point(event)); };
             const onKey = (event) => {
-                if (running && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'Space'].includes(event.code)) {
+                if (running && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(event.code)) {
                     event.preventDefault();
                     game.key(event.code);
                 }
@@ -387,11 +421,11 @@ function start(root) {
             const paintHud = () => {
                 hud.score.textContent = state.score;
                 hud.hearts.textContent = HEART.repeat(Math.max(0, state.hearts)) + '🤍'.repeat(Math.max(0, 3 - state.hearts));
-                const second = mode === 'prize' ? Math.max(0, Math.ceil(cfg.seconds - state.time)) : Math.floor(state.time);
+                const second = state.mode === 'prize' ? Math.max(0, Math.ceil(cfg.seconds - state.time)) : Math.floor(state.time);
                 if (second !== shownSecond) {
                     shownSecond = second;
                     hud.time.textContent = second;
-                    if (mode === 'prize' && second <= 5 && second > 0 && running) {
+                    if (state.mode === 'prize' && second <= 5 && second > 0 && running) {
                         audio.tick();
                     }
                 }
@@ -406,8 +440,24 @@ function start(root) {
                 if (running) {
                     state.time += dt;
                     game.update(dt);
-                    if (state.hearts <= 0 || (mode === 'prize' && state.time >= cfg.seconds)) {
+                    if (state.hearts <= 0) {
                         state.over = true;
+                    } else if (state.mode === 'prize' && state.time >= cfg.seconds) {
+                        // the prize round's time is up: its score is kept and the guest plays on, for the board
+                        state.prizeScore = state.score;
+                        state.mode = 'score';
+                        hud.mode.textContent = T.scoreRound;
+                        onPrizeOver?.(state.score);
+                        audio.win();
+                        hud.count.textContent = T.playOn;
+                        hud.count.style.fontSize = '1.5rem';
+                        hud.count.hidden = false;
+                        setTimeout(() => {
+                            if (running) {
+                                hud.count.hidden = true;
+                                hud.count.style.fontSize = '';
+                            }
+                        }, 1700);
                     }
                 }
                 if (game.overlay) {
@@ -464,7 +514,7 @@ function start(root) {
                 setTimeout(() => {
                     hud.count.hidden = true;
                     hud.count.style.fontSize = '';
-                    resolve(state.score);
+                    resolve({ score: state.score, prizeScore: state.prizeScore });
                 }, 500);
             };
 
@@ -490,6 +540,111 @@ function start(root) {
 
     // ───────────────────────────── the games ─────────────────────────────
     const GAMES = {
+        /** Catch the order: a basket under what falls. Food 1–3 points, a star 5, the chili costs a heart. */
+        catch({ ctx, view, state, colors, logo, draw, add, hurt, heal }) {
+            const items = [];
+            let x = view.w / 2;
+            let target = x;
+            let spawnIn = 0.4;
+            let heartIn = 22;
+            const basket = () => clamp(view.w * 0.27, 84, 132);
+            const size = () => clamp(view.w * 0.13, 44, 62);
+            const lineY = () => view.h - Math.max(70, view.h * 0.13);
+
+            return {
+                multiplier: () => (state.combo >= 10 ? 2 : 1),
+                pointer(type, px) {
+                    target = px;
+                },
+                key(code) {
+                    target = clamp(target + (code === 'ArrowLeft' ? -1 : code === 'ArrowRight' ? 1 : 0) * view.w * 0.16, 0, view.w);
+                },
+                update(dt) {
+                    const half = basket() / 2;
+                    target = clamp(target, half, view.w - half);
+                    x += (target - x) * Math.min(1, dt * 22);
+                    spawnIn -= dt;
+                    heartIn -= dt;
+                    if (spawnIn <= 0) {
+                        spawnIn = lerp(0.62, 0.3, state.level) / (1 + state.extra * 0.4);
+                        const roll = Math.random();
+                        const badChance = Math.min(0.55, lerp(0.16, 0.42, state.level) + state.extra * 0.1);
+                        let item;
+                        if (state.mode === 'score' && state.hearts < 3 && heartIn <= 0) {
+                            heartIn = 22;
+                            item = { kind: 'heart', char: HEART };
+                        } else if (roll < badChance) {
+                            item = { kind: 'bad', char: BAD };
+                        } else if (roll < badChance + 0.07) {
+                            item = { kind: 'gold', char: GOLD, points: 5 };
+                        } else {
+                            const index = Math.floor(Math.random() * FOOD.length);
+                            item = { kind: 'good', char: FOOD[index], points: 1 + (index % 3) };
+                        }
+                        const s = size();
+                        items.push({
+                            ...item, x: lerp(s, view.w - s, Math.random()), y: -s, spin: (Math.random() - 0.5) * 3, rotation: 0,
+                            speed: view.h * (lerp(0.32, 1.02, state.level) + state.extra * 0.35) * lerp(0.9, 1.12, Math.random()),
+                        });
+                    }
+                    const y = lineY();
+                    const s = size();
+                    for (let i = items.length - 1; i >= 0; i--) {
+                        const item = items[i];
+                        item.y += item.speed * dt;
+                        item.rotation += item.spin * dt;
+                        const caught = item.y + s * 0.35 >= y - 8 && item.y <= y + 22 && Math.abs(item.x - x) < half + s * 0.2;
+                        if (caught) {
+                            items.splice(i, 1);
+                            if (item.kind === 'bad') {
+                                hurt(item.x, y - 30);
+                            } else if (item.kind === 'heart') {
+                                heal(item.x, y - 30);
+                            } else {
+                                state.combo += 1;
+                                add(item.points * (state.combo >= 10 ? 2 : 1), item.x, y - 30, item.kind);
+                            }
+                        } else if (item.y > view.h + s) {
+                            items.splice(i, 1);
+                            if (item.kind === 'good' || item.kind === 'gold') {
+                                state.combo = 0;
+                            }
+                        }
+                    }
+                },
+                draw() {
+                    const s = size();
+                    items.forEach((item) => draw(item.char, item.x, item.y, s, item.rotation));
+                    // the basket: the restaurant's colour, its logo in the middle
+                    const w = basket();
+                    const h = w * 0.44;
+                    const y = lineY();
+                    ctx.fillStyle = 'rgba(0, 0, 0, .25)';
+                    ctx.beginPath();
+                    ctx.ellipse(x, y + h + 6, w * 0.5, 7, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = colors.accent;
+                    rounded(ctx, x - w / 2, y, w, h, [8, 8, h * 0.55, h * 0.55]);
+                    ctx.fillStyle = 'rgba(255, 255, 255, .92)';
+                    rounded(ctx, x - w / 2 - 5, y - 6, w + 10, 13, 7);
+                    if (logo?.complete && logo.naturalWidth) {
+                        const r = h * 0.3;
+                        ctx.fillStyle = '#fff';
+                        ctx.beginPath();
+                        ctx.arc(x, y + h * 0.56, r + 3, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.save();
+                        ctx.beginPath();
+                        ctx.arc(x, y + h * 0.56, r, 0, Math.PI * 2);
+                        ctx.clip();
+                        const scale = Math.min((r * 2) / logo.naturalWidth, (r * 2) / logo.naturalHeight);
+                        ctx.drawImage(logo, x - (logo.naturalWidth * scale) / 2, y + h * 0.56 - (logo.naturalHeight * scale) / 2, logo.naturalWidth * scale, logo.naturalHeight * scale);
+                        ctx.restore();
+                    }
+                },
+            };
+        },
+
         /**
          * Chicken invasion, flat (the rules are in play-invaders.js): the ship follows the finger and fires by itself.
          */
@@ -647,7 +802,7 @@ function start(root) {
                     }
                 },
                 key(code) {
-                    code === 'ArrowLeft' ? move(-1) : code === 'ArrowRight' ? move(1) : hop();
+                    code === 'ArrowLeft' ? move(-1) : code === 'ArrowRight' ? move(1) : code === 'ArrowDown' ? null : hop();
                 },
                 update(dt) {
                     const v = speed();
@@ -768,129 +923,6 @@ function start(root) {
                     if (!drawn) {
                         player();
                     }
-                },
-            };
-        },
-
-        /**
-         * Serve it hot: orders pop up with a ring that runs out. Tapped early 3 points, later 2, late 1; left to go
-         * cold it costs a heart. Every 5 in a row raise the multiplier (up to ×3). The chili must not be touched.
-         */
-        tap({ ctx, view, state, colors, draw, add, hurt, heal }) {
-            const orders = [];
-            let spawnIn = 0.3;
-            let heartIn = 18;
-            const radius = () => clamp(view.w * 0.115, 38, 54);
-            const multiplier = () => 1 + Math.min(2, Math.floor(state.combo / 5));
-            const place = () => {
-                const r = radius();
-                for (let attempt = 0; attempt < 14; attempt++) {
-                    const x = lerp(r + 10, view.w - r - 10, Math.random());
-                    const y = lerp(r + 14, view.h - r - 20, Math.random());
-                    if (orders.every((o) => Math.hypot(o.x - x, o.y - y) > r * 2.3)) {
-                        return [x, y];
-                    }
-                }
-                return null;
-            };
-
-            return {
-                multiplier,
-                pointer(type, x, y) {
-                    if (type !== 'down') {
-                        return;
-                    }
-                    const r = radius() * 1.18;
-                    let index = -1;
-                    for (let i = orders.length - 1; i >= 0 && index < 0; i--) {
-                        if (!orders[i].gone && Math.hypot(orders[i].x - x, orders[i].y - y) <= r) {
-                            index = i;
-                        }
-                    }
-                    if (index < 0) {
-                        state.combo = 0;
-                        return;
-                    }
-                    const order = orders[index];
-                    order.gone = 0.18;
-                    if (order.kind === 'bad') {
-                        hurt(order.x, order.y - 20);
-                    } else if (order.kind === 'heart') {
-                        heal(order.x, order.y - 20);
-                    } else {
-                        const part = order.age / order.life;
-                        const base = order.kind === 'gold' ? 5 : part < 0.4 ? 3 : part < 0.7 ? 2 : 1;
-                        state.combo += 1;
-                        add(base * multiplier(), order.x, order.y - 20, order.kind);
-                    }
-                },
-                key() {},
-                update(dt) {
-                    spawnIn -= dt;
-                    heartIn -= dt;
-                    if (spawnIn <= 0 && orders.filter((o) => !o.gone).length < 6) {
-                        spawnIn = lerp(0.9, 0.42, state.level) / (1 + state.extra * 0.35);
-                        const spot = place();
-                        if (spot) {
-                            const roll = Math.random();
-                            const badChance = lerp(0.1, 0.22, state.level);
-                            const life = Math.max(0.8, lerp(2.8, 1.35, state.level) - state.extra * 0.3);
-                            let order;
-                            if (state.mode === 'score' && state.hearts < 3 && heartIn <= 0) {
-                                heartIn = 18;
-                                order = { kind: 'heart', char: HEART, life: 1.6 };
-                            } else if (roll < badChance) {
-                                order = { kind: 'bad', char: BAD, life: life * 0.9 };
-                            } else if (roll < badChance + 0.07) {
-                                order = { kind: 'gold', char: GOLD, life: life * 0.6 };
-                            } else {
-                                order = { kind: 'good', char: pick(FOOD), life };
-                            }
-                            orders.push({ ...order, x: spot[0], y: spot[1], age: 0, gone: 0 });
-                        }
-                    }
-                    for (let i = orders.length - 1; i >= 0; i--) {
-                        const order = orders[i];
-                        if (order.gone) {
-                            order.gone -= dt;
-                            if (order.gone <= 0) {
-                                orders.splice(i, 1);
-                            }
-                            continue;
-                        }
-                        order.age += dt;
-                        if (order.age >= order.life) {
-                            orders.splice(i, 1);
-                            if (order.kind === 'good') {
-                                hurt(order.x, order.y - 20, T.cold);
-                            }
-                        }
-                    }
-                },
-                draw() {
-                    const r = radius();
-                    orders.forEach((order) => {
-                        const grow = order.gone ? 1 + (0.18 - order.gone) * 2.5 : Math.min(1, order.age * 9);
-                        const alpha = order.gone ? order.gone / 0.18 : 1;
-                        const left = 1 - order.age / order.life;
-                        ctx.save();
-                        ctx.globalAlpha = alpha;
-                        ctx.fillStyle = order.kind === 'bad' ? '#7A1C1C' : '#fff';
-                        ctx.beginPath();
-                        ctx.arc(order.x, order.y, r * grow, 0, Math.PI * 2);
-                        ctx.fill();
-                        if (order.kind !== 'bad' && !order.gone) {
-                            // the ring: how long before the order goes cold
-                            ctx.lineWidth = 6;
-                            ctx.lineCap = 'round';
-                            ctx.strokeStyle = order.kind === 'gold' ? '#FFD54A' : left > 0.6 ? '#34C759' : left > 0.3 ? '#FFB020' : '#FF4D4D';
-                            ctx.beginPath();
-                            ctx.arc(order.x, order.y, r + 7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
-                            ctx.stroke();
-                        }
-                        ctx.restore();
-                        draw(order.char, order.x, order.y, r * 1.35 * grow, 0, alpha);
-                    });
                 },
             };
         },
