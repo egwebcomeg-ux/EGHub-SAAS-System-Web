@@ -8316,5 +8316,19 @@
     "Pick what you sell, three or more is best. With nothing picked the game picks by your kind of business.": "اختار اللي بتبيعه، ويفضّل 3 أصناف أو أكتر. لو ما اخترتش حاجة اللعبة بتختار على حسب نوع نشاطك.",
     "Daily import is on: :done of :areas areas done, :today requests a day.": "الاستيراد اليومي شغال: خلص :done من :areas منطقة، و:today طلب في اليوم.",
     "Now on: :area.": "دلوقتي في: :area.",
-    "Last run :when: :area, :added new places.": "آخر تشغيل :when: :area، و:added مكان جديد."
+    "Last run :when: :area, :added new places.": "آخر تشغيل :when: :area، و:added مكان جديد.",
+    "New sign-up: :restaurant (:type)": "🆕 تسجيل جديد: :restaurant (:type)",
+    "WhatsApp them": "كلّمه واتساب",
+    "Open in the admin": "افتح في الأدمن",
+    "Open the admin": "افتح الأدمن",
+    ":name is waiting for an answer on :channel": "💬 :name مستني رد على :channel",
+    "EgHub pulse, :day": "📊 نبض EgHub ليوم :day",
+    "New places from the map: :new (all: :all)": "أماكن جديدة من الخريطة: :new (الإجمالي: :all)",
+    "Daily import: :done of :areas areas": "الاستيراد اليومي: :done من :areas منطقة",
+    "Sign-ups yesterday: :n": "تسجيلات امبارح: :n",
+    "Restaurants: :all, paying: :paid": "المطاعم: :all، بيدفعوا: :paid",
+    "Conversations with no answer: :n": "محادثات من غير رد: :n",
+    "Signed up and no menu yet": "📞 سجّلوا ولسه من غير منيو",
+    "On the free plan and taking orders": "⭐ مجاني وعليه طلبات (جاهز يترقّى)",
+    ":n orders this week": ":n طلب في الأسبوع"
 }

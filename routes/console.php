@@ -10,6 +10,7 @@ use App\Models\TenantSetting;
 use App\Notifications\ScheduledTaskFailed;
 use App\Notifications\WhatsAppTemplatesChanged;
 use App\Services\Corporate\CorporateBookings;
+use App\Services\Crm\DailyPulse;
 use App\Services\Crm\PlaceAutoImport;
 use App\Services\Crm\ProspectContacts;
 use App\Services\Entitlements;
@@ -192,6 +193,10 @@ Artisan::command('eghub:import-places', function (PlaceAutoImport $import) {
     $this->info($run === null ? 'eghub:import-places: nothing to do' : "eghub:import-places: {$run['area']}, {$run['requests']} request(s), {$run['added']} added of {$run['found']} found");
 })->purpose('Imports the share of a day of restaurants, cafes and sweets shops from Google Maps, area after area, inside the limit of the month');
 Schedule::command('eghub:import-places')->dailyAt('04:40')->withoutOverlapping(60);
+Artisan::command('eghub:sales-pulse', function (DailyPulse $pulse) {
+    $this->info('eghub:sales-pulse: '.($pulse->send() ? 'sent' : 'not sent (Telegram is not set up, or did not answer)'));
+})->purpose('Sends the morning sales pulse to the Telegram of EgHub: places, sign-ups, plans and who is worth a call');
+Schedule::command('eghub:sales-pulse')->dailyAt('09:00')->withoutOverlapping(30);
 // jobs waiting too long mean the queue is stuck: orders' messages and emails are not going out
 Schedule::call(function () {
     $oldest = DB::table('jobs')->min('created_at');

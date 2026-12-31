@@ -76,6 +76,12 @@ return [
     // «استيراد أماكن» from Google Maps (App\Services\Crm\GooglePlacesSearch). Google bills each request; the monthly
     // limit stays inside its free 1,000 requests a month for searches that read the phone number. The website of a
     // place imported earlier is a Place Details request, billed and limited on its own (details_monthly_limit).
+    // EgHub's own Telegram bot and chat: alerts and the morning's sales pulse (App\Services\Notify\TeamTelegram)
+    'telegram' => [
+        'token' => env('TELEGRAM_BOT_TOKEN'),
+        'chat' => env('TELEGRAM_CHAT_ID'),
+    ],
+
     'google_places' => [
         'key' => env('GOOGLE_PLACES_KEY'),
         'import_limit' => (int) env('GOOGLE_PLACES_IMPORT_LIMIT', 50),

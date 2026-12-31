@@ -9,6 +9,7 @@ use App\Models\PlatformSetting;
 use App\Models\Tenant;
 use App\Notifications\InboxNeedsAnswer;
 use App\Services\Crm\AdLeads;
+use App\Services\Notify\TeamTelegram;
 use App\Services\TenantProvisioner;
 use App\Services\WhatsApp\Drivers\MetaCloudDriver;
 use App\Services\WhatsApp\Drivers\MetaPageDriver;
@@ -348,7 +349,8 @@ final class PlatformInbox
     }
 
     /**
-     * Tells the team by email that a person waits: whoever follows the conversation, else everyone who answers here.
+     * Tells the team by email that a person waits: whoever follows the conversation, else everyone who answers here,
+     * and EgHub's own Telegram.
      * One email per conversation in ALERT_MINUTES, so a person writing several messages sends one.
      */
     public function alertTeam(PlatformConversation $conversation): void
@@ -358,6 +360,7 @@ final class PlatformInbox
         }
         $assignee = $conversation->assignee;
         Notification::send($assignee?->is_active ? collect([$assignee]) : PlatformAdmin::notifiable('inbox.manage'), new InboxNeedsAnswer($conversation));
+        TeamTelegram::waiting($conversation);
     }
 
     /**
