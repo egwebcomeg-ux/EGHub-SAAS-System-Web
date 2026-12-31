@@ -44,7 +44,10 @@ final class ProspectContacts
             if ($answer === null) {
                 break; // no key, the monthly limit or Google is down: the rest waits for another day
             }
-            $prospect->update(['website' => $prospect->website ?? $answer['website'], 'website_checked_at' => now()]);
+            // a place the cheaper search brought has no phone yet; one another place already has is left out
+            $phone = $prospect->phone === null ? normalize_phone($answer['phone']) : null;
+            $taken = $phone !== null && Prospect::query()->where(fn ($w) => $w->where('phone', $phone)->orWhere('phone2', $phone))->exists();
+            $prospect->update(['website' => $prospect->website ?? $answer['website'], 'website_checked_at' => now()] + ($phone !== null && ! $taken ? ['phone' => $phone] : []));
             $done['asked']++;
             $done['websites'] += $answer['website'] !== null ? 1 : 0;
         }

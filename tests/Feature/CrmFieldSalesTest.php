@@ -202,7 +202,7 @@ class CrmFieldSalesTest extends TenantTestCase
 
         // 60 left of the month over its last 10 days: 6 requests a day. A search may need three, so one is not begun with
         // fewer left: four searches of one request each today
-        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 60]);
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 60, 'services.google_places.plain_monthly_limit' => 0]);
         $this->assertSame(6, PlaceAutoImport::today());
         $first = $import->run();
         $this->assertSame([4, 4], [$first['requests'], $first['added']]);
@@ -232,7 +232,7 @@ class CrmFieldSalesTest extends TenantTestCase
     public function test_the_daily_import_keeps_what_is_left_of_a_full_area_for_the_next_day(): void
     {
         $this->travelTo('2026-06-30 10:00:00');
-        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 4]);
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 4, 'services.google_places.plain_monthly_limit' => 0]);
         $n = 0;
         // every search fills Google's 60 places over three pages, so its box is cut in four
         Http::fake(['places.googleapis.com/*' => function () use (&$n) {
@@ -247,6 +247,42 @@ class CrmFieldSalesTest extends TenantTestCase
         $status = PlaceAutoImport::status();
         $this->assertSame([0, 'كفر الزيات'], [$status['done'], $status['area']]);
         $this->actingAs($this->admin('owner', 'Owner'), 'admin')->get($this->adminUrl('/crm/import'))->assertOk()->assertSee('data-auto-import', false);
+    }
+
+    public function test_the_daily_import_goes_on_with_the_cheaper_search_and_the_phone_is_asked_later(): void
+    {
+        $this->travelTo('2026-06-30 10:00:00');
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 5, 'services.google_places.plain_monthly_limit' => 5]);
+        $masks = [];
+        Http::fake([
+            'places.googleapis.com/v1/places:searchText' => function ($request) use (&$masks) {
+                $masks[] = $request->header('X-Goog-FieldMask')[0];
+                $n = count($masks);
+                $withPhone = str_contains(end($masks), 'nationalPhoneNumber');
+
+                return Http::response(['places' => [['id' => "s$n", 'displayName' => ['text' => "كافيه $n"], 'types' => ['cafe']] + ($withPhone ? ['nationalPhoneNumber' => '0100123456'.$n] : [])]]);
+            },
+            'places.googleapis.com/v1/places/s4' => Http::response(['websiteUri' => 'https://cafe4.test/', 'nationalPhoneNumber' => '010 0999 8884']),
+            'places.googleapis.com/v1/places/*' => Http::response([]),
+        ]);
+
+        $run = app(PlaceAutoImport::class)->run();
+
+        // five requests of each kind, a search not begun with fewer than three left: one area of three searches each.
+        // Three searches that bring the phone, then three that do not: Google bills the second kind as the cheaper search
+        $this->assertSame([6, 6], [$run['requests'], $run['added']]);
+        $this->assertSame([3, 3], [GooglePlacesSearch::usedThisMonth(), GooglePlacesSearch::plainUsedThisMonth()]);
+        $this->assertSame([true, true, true, false, false, false], array_map(fn (string $mask) => str_contains($mask, 'nationalPhoneNumber') || str_contains($mask, 'websiteUri'), $masks));
+        $this->assertSame(2, PlaceAutoImport::status()['done']);
+        $plain = Prospect::query()->where('external_ref', 'google:s4')->firstOrFail();
+        $this->assertSame([null, null], [$plain->phone, $plain->website_checked_at]);
+        $this->assertNotNull(Prospect::query()->where('external_ref', 'google:s1')->value('website_checked_at'));
+
+        // the daily contacts job asks for such a place's phone together with its website
+        app(ProspectContacts::class)->run(10);
+        $plain->refresh();
+        $this->assertSame(['01009998884', 'https://cafe4.test/'], [$plain->phone, $plain->website]);
+        $this->assertNotNull($plain->website_checked_at);
     }
 
     public function test_the_google_import_stops_at_the_monthly_limit_and_needs_a_key(): void

@@ -88,6 +88,8 @@ return [
         // the daily import over the ready-made areas (eghub:import-places): on unless switched off
         'auto_import' => (bool) env('GOOGLE_PLACES_AUTO_IMPORT', true),
         'monthly_limit' => (int) env('GOOGLE_PLACES_MONTHLY_LIMIT', 900),
+        // the cheaper search of the daily import (no phone, no website): Google gives 5,000 of these free a month
+        'plain_monthly_limit' => (int) env('GOOGLE_PLACES_PLAIN_MONTHLY_LIMIT', 4500),
         'details_monthly_limit' => (int) env('GOOGLE_PLACES_DETAILS_MONTHLY_LIMIT', 900),
     ],
 

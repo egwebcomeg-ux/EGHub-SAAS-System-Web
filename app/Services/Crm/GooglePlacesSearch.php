@@ -12,13 +12,23 @@ use RuntimeException;
  * 60 places, so a box that fills them is cut into four and searched again. Google bills every page, so one import and
  * one calendar month each have a limit of requests (config services.google_places): at a limit the search stops and
  * keeps what it found. The daily import (App\Services\Crm\PlaceAutoImport) does the same search in steps with walk(). The website of a place comes with the search (same price as its phone number); for a place
- * imported before that it is asked one place at a time (Place Details, its own monthly limit).
+ * imported before that, or by the cheaper search of the daily import, is asked one place at a time together with
+ * its phone (Place Details, its own monthly limit).
  */
 final class GooglePlacesSearch
 {
     public const URL = 'https://places.googleapis.com/v1/places:searchText';
 
     private const FIELDS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.businessStatus,places.nationalPhoneNumber,places.internationalPhoneNumber,places.websiteUri,nextPageToken';
+
+    /**
+     * The same without the phone number and the website: Google bills it as the cheaper search, with five times the
+     * free requests a month. The daily import uses it for what the dearer search has no requests left for; the
+     * phone and the website of such a place are asked later, one place at a time (website()).
+     */
+    private const PLAIN_FIELDS = 'places.id,places.displayName,places.formattedAddress,places.location,places.primaryType,places.types,places.businessStatus,nextPageToken';
+
+    private const PLAIN_USAGE_KEY = 'google_places_plain_usage';
 
     private const PAGE_SIZE = 20;
 
@@ -133,10 +143,12 @@ final class GooglePlacesSearch
      *
      * @param  list<array{0: string, 1: array{0: float, 1: float, 2: float, 3: float}}>  $queue
      * @param  list<string>  $categories
+     * @param  bool  $withContacts  false: the cheaper search, without phone numbers and websites, on its own limit
      * @return array{places: list<array<string, mixed>>, queue: list<array{0: string, 1: array{0: float, 1: float, 2: float, 3: float}}>, requests: int, stopped: bool}
      */
-    public function walk(array $queue, int $budget, array $categories): array
+    public function walk(array $queue, int $budget, array $categories, bool $withContacts = true): array
     {
+        [$fields, $usageKey, $limit] = $withContacts ? [self::FIELDS, self::USAGE_KEY, 'monthly_limit'] : [self::PLAIN_FIELDS, self::PLAIN_USAGE_KEY, 'plain_monthly_limit'];
         $key = (string) config('services.google_places.key');
         $pages = (int) ceil(self::MOST_PER_SEARCH / self::PAGE_SIZE);
         $places = [];
@@ -148,7 +160,7 @@ final class GooglePlacesSearch
             $found = 0;
             $rows = [];
             do {
-                $page = $this->useOneRequest() ? $this->quietPage($key, self::QUERIES[$category], $area, $pageToken) : null;
+                $page = $this->useOneRequest($usageKey, $limit) ? $this->quietPage($key, self::QUERIES[$category], $area, $pageToken, $fields) : null;
                 if ($page === null) {
                     $stopped = true;
                     break;
@@ -186,10 +198,10 @@ final class GooglePlacesSearch
      * @param  array{0: float, 1: float, 2: float, 3: float}  $box
      * @return array<string, mixed>|null
      */
-    private function quietPage(string $key, string $text, array $box, ?string $pageToken): ?array
+    private function quietPage(string $key, string $text, array $box, ?string $pageToken, string $fields): ?array
     {
         try {
-            return $this->page($key, $text, $box, $pageToken, true);
+            return $this->page($key, $text, $box, $pageToken, true, $fields);
         } catch (RuntimeException) {
             return null;
         }
@@ -201,11 +213,11 @@ final class GooglePlacesSearch
      * @param  array{0: float, 1: float, 2: float, 3: float}  $box
      * @return array<string, mixed>|null
      */
-    private function page(string $key, string $text, array $box, ?string $pageToken, bool $hasPlaces): ?array
+    private function page(string $key, string $text, array $box, ?string $pageToken, bool $hasPlaces, string $fields = self::FIELDS): ?array
     {
         [$s, $w, $n, $e] = $box;
         try {
-            $response = Http::withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => self::FIELDS])
+            $response = Http::withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => $fields])
                 ->timeout(20)->post(self::URL, array_filter([
                     'textQuery' => $text, 'languageCode' => 'ar', 'regionCode' => 'EG', 'pageSize' => self::PAGE_SIZE,
                     'locationRestriction' => ['rectangle' => ['low' => ['latitude' => $s, 'longitude' => $w], 'high' => ['latitude' => $n, 'longitude' => $e]]],
@@ -233,7 +245,7 @@ final class GooglePlacesSearch
      * The website Google Maps lists for one place ("google:<id>" of an import). Null when Google was not asked or did
      * not answer (no key, this month's limit, an error): the place is asked again another day.
      *
-     * @return array{website: ?string}|null
+     * @return array{website: ?string, phone: string}|null the phone as Google writes it, '' when it lists none
      */
     public function website(string $externalRef): ?array
     {
@@ -243,15 +255,15 @@ final class GooglePlacesSearch
             return null;
         }
         try {
-            $response = Http::withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'websiteUri'])->timeout(15)->get(self::DETAILS_URL.rawurlencode($id));
+            $response = Http::withHeaders(['X-Goog-Api-Key' => $key, 'X-Goog-FieldMask' => 'websiteUri,nationalPhoneNumber'])->timeout(15)->get(self::DETAILS_URL.rawurlencode($id));
         } catch (ConnectionException) {
             return null;
         }
         if ($response->status() === 404) {
-            return ['website' => null]; // Google no longer has the place
+            return ['website' => null, 'phone' => '']; // Google no longer has the place
         }
 
-        return $response->successful() ? ['website' => self::cleanUrl((string) $response->json('websiteUri', ''))] : null;
+        return $response->successful() ? ['website' => self::cleanUrl((string) $response->json('websiteUri', '')), 'phone' => (string) $response->json('nationalPhoneNumber', '')] : null;
     }
 
     /** A web address worth keeping: http or https, at most 255 characters. */
@@ -278,6 +290,11 @@ final class GooglePlacesSearch
     public static function usedThisMonth(): int
     {
         return self::used(self::USAGE_KEY);
+    }
+
+    public static function plainUsedThisMonth(): int
+    {
+        return self::used(self::PLAIN_USAGE_KEY);
     }
 
     public static function detailsUsedThisMonth(): int

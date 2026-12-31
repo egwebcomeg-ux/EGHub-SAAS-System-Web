@@ -224,11 +224,19 @@ final class PlaceImporter
      * Keeps what the daily import found in an area (App\Services\Crm\PlaceAutoImport).
      *
      * @param  list<array<string, mixed>>  $places  rows of GooglePlacesSearch
+     * @param  bool  $withContacts  false: found by the cheaper search, the phone and the website are still to be asked
      * @return array{found: int, added: int, skipped: int}
      */
-    public function keepGoogle(array $places, string $city, string $governorate): array
+    public function keepGoogle(array $places, string $city, string $governorate, bool $withContacts = true): array
     {
-        return $this->store(array_map(fn (array $row) => [...$row, 'city' => $city, 'governorate' => $governorate], $places), 'google', null);
+        // the daily import scores every place once, at the end of its run (rescore())
+        return $this->store(array_map(fn (array $row) => [...$row, 'city' => $city, 'governorate' => $governorate], $places), 'google', null, $withContacts, false);
+    }
+
+    /** Scores every open place again, after the daily import's run. */
+    public function rescore(): void
+    {
+        $this->score->rescore();
     }
 
     /**
@@ -294,14 +302,14 @@ final class PlaceImporter
      * @param  list<array<string, mixed>>  $rows
      * @return array{found: int, added: int, skipped: int}
      */
-    private function store(array $rows, string $source, ?PlatformAdmin $admin): array
+    private function store(array $rows, string $source, ?PlatformAdmin $admin, bool $withContacts = true, bool $rescore = true): array
     {
         $refs = Prospect::query()->whereIn('external_ref', array_column($rows, 'external_ref'))->pluck('external_ref')->flip();
         $phones = array_values(array_filter(array_map(fn ($r) => normalize_phone((string) $r['phone']), $rows)));
         $known = Prospect::query()->whereIn('phone', $phones)->pluck('phone')
             ->merge(Prospect::query()->whereIn('phone2', $phones)->pluck('phone2'))->flip();
         $added = [];
-        DB::transaction(function () use ($rows, $source, $admin, $refs, &$known, &$added) {
+        DB::transaction(function () use ($rows, $source, $admin, $withContacts, $refs, &$known, &$added) {
             foreach ($rows as $row) {
                 $phone = normalize_phone((string) $row['phone']);
                 if (isset($refs[$row['external_ref']]) || ($phone && isset($known[$phone]))) {
@@ -315,7 +323,7 @@ final class PlaceImporter
                     'website' => GooglePlacesSearch::cleanUrl((string) ($row['website'] ?? '')),
                     'email' => ProspectContacts::cleanEmail((string) ($row['email'] ?? '')),
                     // Google's search already said whether the place has a website
-                    'website_checked_at' => $source === 'google' ? now() : null,
+                    'website_checked_at' => $source === 'google' && $withContacts ? now() : null,
                     'created_by' => $admin?->id,
                 ]);
                 $prospect->events()->create(['type' => 'import', 'admin_id' => $admin?->id, 'meta' => ['source' => $source]]);
@@ -326,7 +334,7 @@ final class PlaceImporter
                 $added[] = $prospect->id;
             }
         });
-        if ($added !== []) {
+        if ($added !== [] && $rescore) {
             // the new places also make their neighbours worth more: rescore every open place
             $this->score->rescore();
         }

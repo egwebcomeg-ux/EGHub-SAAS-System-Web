@@ -44,21 +44,33 @@ final class ProspectScore
     /** Rescores the open places (all, or the given ids) with their neighbour counts. @param list<int>|null $ids */
     public function rescore(?array $ids = null): int
     {
-        $pins = Prospect::query()->whereNotNull('lat')->whereNotNull('lng')->get(['id', 'lat', 'lng']);
+        // every place with a pin, by the cell of a grid it is in: a place only meets the pins of its cell and the eight
+        // around it (cells as wide as the box below), so tens of thousands of places are scored in seconds
+        $cell = fn (float $lat, float $lng): array => [(int) floor($lat / 0.01), (int) floor($lng / 0.012)];
+        $grid = [];
+        foreach (Prospect::query()->whereNotNull('lat')->whereNotNull('lng')->toBase()->cursor() as $pin) {
+            [$row, $column] = $cell((float) $pin->lat, (float) $pin->lng);
+            $grid[$row][$column][] = [(int) $pin->id, (float) $pin->lat, (float) $pin->lng];
+        }
         $query = Prospect::query()->open();
         if ($ids !== null) {
             $query->whereIn('id', $ids);
         }
         $count = 0;
-        $query->chunkById(200, function ($chunk) use ($pins, &$count) {
+        $query->chunkById(200, function ($chunk) use ($grid, $cell, &$count) {
             foreach ($chunk as $p) {
                 $neighbours = 0;
                 if ($p->hasLocation()) {
-                    foreach ($pins as $pin) {
-                        // a cheap box first, the real distance only for the close ones
-                        if ($pin->id !== $p->id && abs($pin->lat - $p->lat) < 0.01 && abs($pin->lng - $p->lng) < 0.012
-                            && Prospect::distance($p->lat, $p->lng, $pin->lat, $pin->lng) <= self::NEIGHBOUR_METRES) {
-                            $neighbours++;
+                    [$row, $column] = $cell((float) $p->lat, (float) $p->lng);
+                    for ($r = $row - 1; $r <= $row + 1; $r++) {
+                        for ($c = $column - 1; $c <= $column + 1; $c++) {
+                            foreach ($grid[$r][$c] ?? [] as [$id, $lat, $lng]) {
+                                // a cheap box first, the real distance only for the close ones
+                                if ($id !== $p->id && abs($lat - $p->lat) < 0.01 && abs($lng - $p->lng) < 0.012
+                                    && Prospect::distance($p->lat, $p->lng, $lat, $lng) <= self::NEIGHBOUR_METRES) {
+                                    $neighbours++;
+                                }
+                            }
                         }
                     }
                 }
