@@ -21,7 +21,8 @@
         'rank' => __('You are number :rank this week', ['rank' => '__R__']), 'copied' => __('Copied'),
         'tried' => __('This was a try: nothing was recorded.'),
         'grill' => [
-            'raw' => __('Raw!'), 'burnt' => __('Burnt!'), 'late' => __('Too late!'), 'wrong' => __('Not that one!'),
+            'raw' => __('Raw!'), 'burnt' => __('Burnt!'), 'late' => __('Too late!'), 'wrong' => __('Not that one!'), 'double' => __('Double order!'), 'level' => __('Level :n'), 'mission' => __('Task'), 'missionDone' => __('Task done!'),
+            'missions' => ['perfect' => __(':n patties just right in a row'), 'clean' => __(':n orders in a row without a mistake'), 'happy' => __(':n orders while the customer is happy'), 'cheese' => __(':n cheeseburgers'), 'double' => __('A double order')],
             'patty' => __('Patty'), 'cheese' => __('Cheese'), 'lettuce' => __('Lettuce'), 'tomato' => __('Tomato'), 'onion' => __('Onion'), 'sauce' => __('Sauce'),
             'burger' => __('Classic burger'), 'cheeseburger' => __('Classic cheeseburger'),
         ], 'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
@@ -72,6 +73,17 @@
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>
+
+        @if ($featured)
+            <a href="{{ route('menu.show') }}" class="card flex items-center gap-3" data-play-featured>
+                @if ($featured->image)<img src="/storage/{{ $featured->image }}" alt="" class="size-20 shrink-0 rounded-2xl object-cover" loading="lazy">@endif
+                <span class="min-w-0 flex-1">
+                    <span class="block text-xs font-bold m-muted">{{ __('Item of the week') }}</span>
+                    <span class="block truncate text-lg font-black">{{ tr($featured->name, $featured->name_en) }}</span>
+                    <span class="block text-sm font-bold m-primary-text">{{ __('See it on the menu') }}</span>
+                </span>
+            </a>
+        @endif
 
         @if ($try)
             {{-- the owner's try link: no name, no round kept, no prize --}}
@@ -159,6 +171,16 @@
             </div>
         </section>
         <p class="card text-center text-sm font-semibold" data-play-note hidden></p>
+        @if ($featured)
+            <a href="{{ route('menu.show') }}" class="card flex items-center gap-3" data-play-featured>
+                @if ($featured->image)<img src="/storage/{{ $featured->image }}" alt="" class="size-20 shrink-0 rounded-2xl object-cover" loading="lazy">@endif
+                <span class="min-w-0 flex-1">
+                    <span class="block text-xs font-bold m-muted">{{ __('Item of the week') }}</span>
+                    <span class="block truncate text-lg font-black">{{ tr($featured->name, $featured->name_en) }}</span>
+                    <span class="block text-sm font-bold m-primary-text">{{ __('See it on the menu') }}</span>
+                </span>
+            </a>
+        @endif
         <button type="button" class="btn-primary min-h-14 w-full text-lg" data-play-again>🔁 {{ $try ? __('Play again') : __('Play again for the board') }}</button>
         <a href="{{ route('menu.show') }}" class="btn-ghost min-h-12 w-full">{{ __('Back to the menu') }}</a>
     </div>

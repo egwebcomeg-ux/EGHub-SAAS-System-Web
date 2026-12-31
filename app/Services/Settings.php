@@ -196,6 +196,7 @@ final class Settings
         'game_enabled' => '0',
         'game_kind' => 'invade',      // invade | run | catch
         'game_items' => '',           // what is collected in the game: keys of Games::ITEMS joined by commas, '' = by the kind of business
+        'game_item_id' => '',         // the menu item (menu_items.id) the game's page puts forward, '' = none
         'game_month_prize_id' => '',  // the prize (game_prizes.id) for the highest score of each month, '' = none
         'game_month_days' => '3',     // how many days the month's voucher is good for
         'game_week_prize_id' => '',   // the same for the first of each week (Saturday to Friday), given by itself

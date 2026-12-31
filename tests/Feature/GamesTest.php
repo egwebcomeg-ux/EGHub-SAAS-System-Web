@@ -4,11 +4,13 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\GameChampion;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
+use App\Models\MenuItem;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Services\Marketing\Games;
@@ -500,5 +502,24 @@ class GamesTest extends TenantTestCase
         $this->get($this->pathUrl('grill-house', 'play'))->assertOk()->assertViewHas('config', fn (array $config) => $config['game'] === 'grill' && $config['seconds'] === 45);
         $this->actingAs($this->owner($a))->get($this->dashUrl('/game'))->assertOk()->assertSee('value="grill"', false);
         $this->assertNotNull($this->as($a, fn () => Games::tried('grill', Games::tryKey())));
+    }
+
+    public function test_the_restaurant_puts_an_item_of_its_menu_forward_on_the_games_page(): void
+    {
+        $a = $this->restaurant('cafe-a', 'business');
+        $b = $this->restaurant('cafe-b', 'business');
+        $item = fn (Tenant $t, string $name) => $this->as($t, fn () => MenuItem::query()->create(['name' => $name, 'price' => 90, 'category_id' => Category::query()->create(['name' => 'برجر'])->id]));
+        $own = $item($a, 'برجر كلاسيك جبنة');
+        $foreign = $item($b, 'سر المطعم التاني');
+        $this->prize($a);
+
+        $this->actingAs($this->owner($a))->post($this->dashUrl('/game'), ['game_kind' => 'invade', 'game_every_days' => 7, 'game_voucher_days' => 14, 'game_item_id' => $foreign->id])
+            ->assertSessionHasErrors('game_item_id');
+        $this->turnOn($a, ['game_item_id' => $own->id]);
+
+        $this->get($this->pathUrl('cafe-a', 'play'))->assertOk()->assertSee('data-play-featured', false)->assertSee('برجر كلاسيك جبنة')->assertDontSee('سر المطعم التاني');
+        // taken off the menu: it is no longer put forward
+        $this->as($a, fn () => $own->update(['is_active' => false]));
+        $this->get($this->pathUrl('cafe-a', 'play'))->assertOk()->assertDontSee('data-play-featured', false);
     }
 }

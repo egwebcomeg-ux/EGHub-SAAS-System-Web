@@ -34,7 +34,7 @@ final class Games
         'invade' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
         'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
         'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
-        'grill' => ['seconds' => 45, 'stars' => [60, 120, 180], 'rate' => 18],
+        'grill' => ['seconds' => 45, 'stars' => [80, 160, 240], 'rate' => 18],
     ];
 
     /**
@@ -471,6 +471,14 @@ final class Games
 
         // a prize the restaurant switched off is not given, whatever was picked
         return $id > 0 ? GamePrize::query()->whereKey($id)->where('kind', '!=', 'none')->where('is_active', true)->first() : null;
+    }
+
+    /** The item of the menu the restaurant puts forward on the game's page (still on the menu), or null. */
+    public static function featuredItem(): ?MenuItem
+    {
+        $id = (int) Settings::get('game_item_id');
+
+        return $id > 0 ? MenuItem::query()->whereKey($id)->where('is_active', true)->first() : null;
     }
 
     public static function monthPrize(): ?GamePrize

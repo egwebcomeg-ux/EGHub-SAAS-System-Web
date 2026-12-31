@@ -52,6 +52,17 @@
                 @endforeach
             </div>
             <p class="text-xs text-navy-500">{{ __('“Try it” opens the game for you only, on or off: nothing is recorded and no prize comes out.') }}</p>
+            <div>
+                <label class="field-label" for="g-item">{{ __('Item of the week (optional)') }}</label>
+                <select class="field" id="g-item" name="game_item_id">
+                    <option value="">{{ __('No item') }}</option>
+                    @foreach ($items as $item)
+                        <option value="{{ $item->id }}" @selected((string) old('game_item_id', $settings['game_item_id']) === (string) $item->id)>{{ $item->name }}</option>
+                    @endforeach
+                </select>
+                @error('game_item_id')<div class="field-error">{{ $message }}</div>@enderror
+                <p class="mt-1 text-xs text-navy-500">{{ __('Shown with its photo on the game’s page and after every round, with a link to your menu. Change it whenever you like.') }}</p>
+            </div>
             <fieldset>
                 <legend class="field-label">{{ __('What the guest collects in the game') }}</legend>
                 <div class="flex flex-wrap gap-2">

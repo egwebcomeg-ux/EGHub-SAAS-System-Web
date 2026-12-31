@@ -34,6 +34,7 @@ class GameController extends Controller
             'gameName' => Games::names()[$kind],
             'prizes' => $try !== null ? collect() : Games::shownPrizes(),
             'board' => $try !== null ? collect() : Games::board(),
+            'featured' => Games::featuredItem(),
             'monthPrize' => $try !== null ? null : Games::monthPrize(),
             'monthLeader' => $try !== null ? null : Games::monthLeader(),
             'dayPrize' => $dayPrize,
