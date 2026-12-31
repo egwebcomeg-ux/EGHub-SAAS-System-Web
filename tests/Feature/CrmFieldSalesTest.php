@@ -7,6 +7,7 @@ use App\Models\Appointment;
 use App\Models\Lead;
 use App\Models\Plan;
 use App\Models\PlatformAdmin;
+use App\Models\PlatformSetting;
 use App\Models\Prospect;
 use App\Models\SalesTarget;
 use App\Services\Crm\CallScript;
@@ -22,6 +23,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Sleep;
 use Tests\TenantTestCase;
 
 /**
@@ -283,6 +285,39 @@ class CrmFieldSalesTest extends TenantTestCase
         $plain->refresh();
         $this->assertSame(['01009998884', 'https://cafe4.test/'], [$plain->phone, $plain->website]);
         $this->assertNotNull($plain->website_checked_at);
+    }
+
+    public function test_after_the_ready_made_areas_a_governorate_is_searched_whole_without_what_was_searched(): void
+    {
+        Sleep::fake();
+        $this->travelTo('2026-06-30 10:00:00');
+        config(['services.google_places.key' => 'test-key', 'services.google_places.monthly_limit' => 0, 'services.google_places.plain_monthly_limit' => 40]);
+        // every ready-made area is done: the import is at the first governorate
+        PlatformSetting::put('places_auto_import', json_encode(['area' => null, 'queue' => [], 'done' => array_keys(PlaceImporter::PRESETS), 'last' => null]));
+        $boxes = [];
+        $n = 0;
+        Http::fake(['places.googleapis.com/*' => function ($request) use (&$boxes, &$n) {
+            $box = $request->data()['locationRestriction']['rectangle'];
+            $whole = $box['high']['latitude'] - $box['low']['latitude'] > 0.5;
+            if (! isset($request->data()['pageToken'])) {
+                $boxes[] = [$box['low']['latitude'], $box['low']['longitude'], $box['high']['latitude'], $box['high']['longitude']];
+            }
+            // the whole governorate fills a search (three pages of twenty); its quarters have one place each
+            $places = array_map(fn () => ['id' => 'w'.(++$n), 'displayName' => ['text' => "مطعم $n"], 'types' => ['restaurant']], range(1, $whole ? 20 : 1));
+
+            return Http::response(['places' => $places] + ($whole && $n % 60 !== 0 ? ['nextPageToken' => 'more'] : []));
+        }]);
+
+        app(PlaceAutoImport::class)->run();
+
+        $this->assertSame('الغربية', Prospect::query()->where('external_ref', 'google:w1')->value('city'));
+        $this->assertGreaterThan(count(PlaceImporter::PRESETS), PlaceAutoImport::status()['areas']);
+        // the quarters of Gharbia were asked, but never a box that lies inside a ready-made area such as Tanta's
+        $this->assertGreaterThan(3, count($boxes));
+        [, , $s, $w, $north, $e] = PlaceImporter::PRESETS['tanta'];
+        foreach ($boxes as [$lowLat, $lowLng, $highLat, $highLng]) {
+            $this->assertFalse($lowLat >= $s && $lowLng >= $w && $highLat <= $north && $highLng <= $e);
+        }
     }
 
     public function test_the_google_import_stops_at_the_monthly_limit_and_needs_a_key(): void
