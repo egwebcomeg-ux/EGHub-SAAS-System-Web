@@ -7,6 +7,7 @@ use App\Http\Controllers\Platform\BillingWebhookController;
 use App\Http\Controllers\Platform\BlogController;
 use App\Http\Controllers\Platform\DirectoryController;
 use App\Http\Controllers\Platform\FeaturesController;
+use App\Http\Controllers\Platform\GameDemoController;
 use App\Http\Controllers\Platform\GuestOAuthController;
 use App\Http\Controllers\Platform\LandingController;
 use App\Http\Controllers\Platform\MetaMessagesWebhookController;
@@ -113,6 +114,8 @@ Route::domain($domain)->group(function () use ($slug) {
         Route::post('/assistant', [AssistantController::class, 'chat'])->middleware('throttle:assistant')->name('assistant');
         // free tools: the styled QR code generator (the browser draws the code, the server only returns its module matrix)
         Route::get('/qr-code-generator', [QrToolController::class, 'show'])->middleware('page.cache:landing')->name('tools.qr');
+        // «جرّب لعبة مطعمك»: the name and the look are in the link, so the page is never cached
+        Route::get('/try-game', GameDemoController::class)->middleware('throttle:120,1')->name('tools.game');
         Route::get('/supported-screens', SupportedScreensController::class)->middleware('page.cache:landing')->name('screens.supported');
         Route::post('/qr-code-generator/matrix', [QrToolController::class, 'matrix'])->middleware('throttle:60,1')->name('tools.qr.matrix');
         Route::get('/terms', [LandingController::class, 'terms'])->middleware('page.cache:landing')->name('terms');

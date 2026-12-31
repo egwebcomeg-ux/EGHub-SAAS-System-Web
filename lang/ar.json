@@ -8330,5 +8330,21 @@
     "Conversations with no answer: :n": "محادثات من غير رد: :n",
     "Signed up and no menu yet": "📞 سجّلوا ولسه من غير منيو",
     "On the free plan and taking orders": "⭐ مجاني وعليه طلبات (جاهز يترقّى)",
-    ":n orders this week": ":n طلب في الأسبوع"
+    ":n orders this week": ":n طلب في الأسبوع",
+    "Try your restaurant’s game | EgHub": "جرّب لعبة مطعمك | EgHub",
+    "Type the name of your restaurant or café, pick its colour and play a 3D game with your name on it right away. This is what your guests play to win a voucher for their next order. No sign-up.": "اكتب اسم مطعمك أو الكافيه، اختار لونه، والعب لعبة 3D باسمك في ساعتها. دي اللعبة اللي زباينك بيلعبوها ويكسبوا فاوتشر لطلبهم الجاي. من غير تسجيل.",
+    "Try your restaurant’s game": "جرّب لعبة مطعمك",
+    "Type your place’s name and play it now. Your guests play the same game and win a voucher for their next order.": "اكتب اسم محلك والعبها دلوقتي. زباينك بيلعبوا نفس اللعبة ويكسبوا فاوتشر لطلبهم الجاي.",
+    ":name’s game is ready": "لعبة «:name» جاهزة",
+    "This is how :name’s guests play. With EgHub the round ends in a voucher for their next order.": "كده زباين «:name» هيلعبوا. ومع EgHub الجولة بتخلص بفاوتشر لطلبهم الجاي.",
+    "Want it for your guests, with real prizes?": "عايزها عند زباينك بجوايز حقيقية؟",
+    "You choose the game and the prizes. Every guest who plays leaves a name and a mobile, and comes back to use the voucher.": "إنت اللي بتختار اللعبة والجوايز. كل ضيف يلعب بيسيب اسمه وموبايله، ويرجع يستخدم الفاوتشر.",
+    "Another name or another look": "اسم تاني أو شكل تاني",
+    "The name of your restaurant or café": "اسم مطعمك أو الكافيه",
+    "For example: Koshary El-Omda": "مثلاً: كشري العمدة",
+    "Its colour": "لونه",
+    "Kind of business": "نوع النشاط",
+    "Café": "كافيه",
+    "Make my game": "اعمل لعبتي",
+    "No sign-up, and nothing you type is kept.": "من غير تسجيل، واللي بتكتبه مش بيتحفظ."
 }
