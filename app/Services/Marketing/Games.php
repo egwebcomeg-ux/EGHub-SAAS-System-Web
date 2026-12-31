@@ -5,6 +5,7 @@ namespace App\Services\Marketing;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\GameChampion;
+use App\Models\GameCode;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -52,6 +53,12 @@ final class Games
         'burger' => '🍔', 'fries' => '🍟', 'kofta' => '🍢', 'hawawshi' => '🥙', 'sausage' => '🌭', 'pizza' => '🍕',
         'wrap' => '🌯', 'chicken' => '🍗', 'coffee' => '☕', 'croissant' => '🥐', 'donut' => '🍩', 'cupcake' => '🧁', 'cookie' => '🍪',
     ];
+
+    /** The games with a last level: game => the seconds of play, all rounds together, it cannot be reached in less than. */
+    public const LEVELED = ['caravan' => 100];
+
+    /** The period a champion is kept under for completing every level: once for each guest (period_key = the customer). */
+    public const DONE = 'done';
 
     /** How often a guest gets a prize round: every day, every week, every month. */
     public const EVERY_DAYS = [1, 7, 30];
@@ -250,13 +257,14 @@ final class Games
 
     /**
      * The round is over: the score is cut to what the game makes in the time since it started, and a prize round
-     * gets its prize. Sent twice, the round answers the same.
+     * gets its prize. Sent twice, the round answers the same. A board round played on straight after a prize round
+     * ($after, its token) counts for the board with that round's score: it was one run for the guest.
      *
-     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool}, next: ?string, rank: ?int}
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool, via: ?string}, next: ?string, rank: ?int}
      */
-    public static function finish(GamePlay $play, int $score): array
+    public static function finish(GamePlay $play, int $score, ?string $after = null): array
     {
-        return DB::transaction(function () use ($play, $score) {
+        return DB::transaction(function () use ($play, $score, $after) {
             $play = GamePlay::query()->lockForUpdate()->findOrFail($play->id);
             if ($play->finished_at) {
                 return self::result($play);
@@ -271,6 +279,10 @@ final class Games
                 $seconds = min($seconds, $rules['seconds'] + 3);
             }
             $play->score = max(0, min($score, $rules['rate'] * ($seconds + 2), 1_000_000));
+            if ($play->mode === 'score' && $after) {
+                $play->score += (int) GamePlay::query()->where('token', $after)->where('mode', 'prize')->where('game', $play->game)->where('phone', $play->phone)
+                    ->where('finished_at', '>=', $play->created_at->copy()->subMinute())->value('score');
+            }
             $play->stars = self::stars($play->game, $play->score);
             if ($play->mode === 'prize' && self::nextPrizeDay($play->phone, $play->device, $play->id) !== null) {
                 $play->mode = 'score';
@@ -286,6 +298,47 @@ final class Games
 
             return self::result($play);
         });
+    }
+
+    /**
+     * Every level of the game was completed: the prize the restaurant put on it, as a voucher on the guest's mobile,
+     * once for each guest; asked again, the same voucher as long as it can be used. Null when there is no such prize,
+     * or the guest has not played long enough to have got there.
+     *
+     * @return ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool, via: ?string}
+     */
+    public static function complete(GamePlay $play): ?array
+    {
+        $prize = self::finishPrize();
+        if (! $prize || ! $play->customer_id || ! isset(self::LEVELED[$play->game])) {
+            return null;
+        }
+        $played = GamePlay::query()->where('customer_id', $play->customer_id)->where('game', $play->game)->whereKeyNot($play->id)->whereNotNull('finished_at')
+            ->latest('id')->limit(100)->get(['created_at', 'finished_at'])->sum(fn (GamePlay $p) => min(600, $p->created_at->diffInSeconds($p->finished_at)));
+        if ($played + min(600, $play->created_at->diffInSeconds(now())) < self::LEVELED[$play->game]) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($play, $prize) {
+            Customer::query()->whereKey($play->customer_id)->lockForUpdate()->first();
+            $given = GameChampion::query()->with('coupon')->where('period', self::DONE)->where('period_key', (string) $play->customer_id)->first();
+            if (! $given) {
+                $given = GameChampion::query()->create([
+                    'period' => self::DONE, 'period_key' => (string) $play->customer_id, 'customer_id' => $play->customer_id, 'name' => $play->name, 'phone' => $play->phone,
+                    'score' => 0, 'game_prize_id' => $prize->id, 'prize_label' => $prize->label, 'coupon_id' => self::voucher($prize, $play->customer_id)?->id,
+                ]);
+                $given->load('coupon');
+            }
+            $coupon = $given->coupon;
+
+            return $coupon && $coupon->uses < 1 && ! $coupon->expires_at?->isPast() ? self::won($coupon, $given->prize_label) : null;
+        });
+    }
+
+    /** The prize of whoever completes every level, when the restaurant's game has levels and it picked one. */
+    public static function finishPrize(): ?GamePrize
+    {
+        return isset(self::LEVELED[self::kind()]) ? self::prizeOf('game_finish_prize_id') : null;
     }
 
     public static function stars(string $game, int $score): int
@@ -326,7 +379,11 @@ final class Games
         return null;
     }
 
-    /** The prize as a single-use voucher held by the guest (nothing for "better luck next time"). */
+    /**
+     * The prize as a single-use voucher held by the guest (nothing for "better luck next time"). While codes of the
+     * shop's own website are left for this prize the voucher is one of them, given to nobody else. Called inside a
+     * transaction.
+     */
     private static function voucher(GamePrize $prize, int $customerId, ?int $days = null): ?Coupon
     {
         if (! $prize->isWin()) {
@@ -337,20 +394,63 @@ final class Games
             return null;
         }
 
-        return Coupon::query()->create([
-            'code' => Coupon::generateCode(), 'source' => 'voucher', 'customer_id' => $customerId,
+        $code = GameCode::query()->left()->where('game_prize_id', $prize->id)->orderBy('id')->lockForUpdate()->first();
+        $coupon = Coupon::query()->create([
+            'code' => $code ? $code->code : Coupon::generateCode(), 'source' => 'voucher', 'customer_id' => $customerId,
             'type' => $prize->kind === 'amount' ? 'amount' : 'percent',
             'value' => $item ? 100 : $prize->value,
             'max_discount' => $item ? max(0.01, (float) $item->price) : null,
             'qualifying' => $item ? ['categories' => [], 'items' => [$item->id]] : null,
             'min_order' => $prize->min_order,
             'expires_at' => local_day_end(local_at()->addDays($days ?? self::voucherDays())), 'max_uses' => 1, 'once_per_customer' => true,
-            'note' => self::NOTE.': '.$prize->label, 'shop_only' => $prize->shop_only,
+            // a code of their website is spent there, never on an order here
+            'note' => self::NOTE.': '.$prize->label, 'shop_only' => $prize->shop_only || $code !== null,
         ]);
+        $code?->update(['coupon_id' => $coupon->id, 'given_at' => now()]);
+
+        return $coupon;
     }
 
     /**
-     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool}, next: ?string, rank: ?int}
+     * A voucher as the guest's page shows it. Where it is used: `via` = "site" (a code of the shop's website, the
+     * link puts it in the cart), "menu" (an order here), "whatsapp" (a shop that takes no orders here: the code is
+     * sent to it), or null (handed over at the counter).
+     *
+     * @return array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool, via: ?string}
+     */
+    private static function won(Coupon $coupon, string $label): array
+    {
+        $via = null;
+        $url = null;
+        $site = self::siteUrl();
+        if ($site !== null && GameCode::query()->where('coupon_id', $coupon->id)->exists()) {
+            $via = 'site';
+            $url = $site.'/discount/'.rawurlencode($coupon->code);
+        } elseif (! $coupon->shop_only) {
+            $via = 'menu';
+            $url = $coupon->menuUrl();
+        } elseif (! self::inPlan() && ($phone = trim((string) Settings::get('whatsapp'))) !== '') {
+            $via = 'whatsapp';
+            $url = 'https://wa.me/'.whatsapp_number($phone).'?text='.rawurlencode(__('I won “:prize” in your game. My code: :code', ['prize' => $label, 'code' => $coupon->code]));
+        }
+
+        return [
+            'label' => $label, 'win' => true, 'code' => $coupon->code,
+            'until' => $coupon->expires_at ? local_time($coupon->expires_at, 'Y/m/d') : null,
+            'url' => $url, 'shop' => (bool) $coupon->shop_only, 'via' => $via,
+        ];
+    }
+
+    /** The shop's own website ("https://shop.com", no slash at the end), or null. */
+    public static function siteUrl(): ?string
+    {
+        $url = rtrim(trim((string) Settings::get('game_site_url')), '/');
+
+        return str_starts_with($url, 'https://') ? $url : null;
+    }
+
+    /**
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool, via: ?string}, next: ?string, rank: ?int}
      */
     public static function result(GamePlay $play): array
     {
@@ -358,15 +458,8 @@ final class Games
         if ($play->mode === 'prize' && $play->finished_at) {
             $coupon = $play->coupon_id ? Coupon::query()->find($play->coupon_id) : null;
             $won = $play->game_prize_id ? GamePrize::query()->find($play->game_prize_id) : null;
-            $prize = [
-                'label' => $won ? $won->displayLabel() : ($play->prize_label ?: __('Better luck next time')),
-                'win' => $coupon !== null,
-                'code' => $coupon?->code,
-                'until' => $coupon?->expires_at ? local_time($coupon->expires_at, 'Y/m/d') : null,
-                // a prize handed over in the shop has no order to be used on
-                'url' => $coupon && ! $coupon->shop_only ? $coupon->menuUrl() : null,
-                'shop' => (bool) $coupon?->shop_only,
-            ];
+            $label = $won ? $won->displayLabel() : ($play->prize_label ?: __('Better luck next time'));
+            $prize = $coupon ? self::won($coupon, $label) : ['label' => $label, 'win' => false, 'code' => null, 'until' => null, 'url' => null, 'shop' => false, 'via' => null];
         }
 
         return [
@@ -493,7 +586,13 @@ final class Games
     /** The prize the restaurant put on the highest score of each day, week or month (one of its own prizes), or null. */
     public static function periodPrize(string $period): ?GamePrize
     {
-        $id = (int) Settings::get("game_{$period}_prize_id");
+        return self::prizeOf("game_{$period}_prize_id");
+    }
+
+    /** The restaurant's own real prize a setting points to, or null. */
+    private static function prizeOf(string $setting): ?GamePrize
+    {
+        $id = (int) Settings::get($setting);
 
         // a prize the restaurant switched off is not given, whatever was picked
         return $id > 0 ? GamePrize::query()->whereKey($id)->where('kind', '!=', 'none')->where('is_active', true)->first() : null;
@@ -565,19 +664,20 @@ final class Games
      */
     public static function champions(): Collection
     {
+        $done = GameChampion::query()->with('coupon')->where('period', self::DONE)->latest('id')->limit(10)->get();
         $since = ['day' => self::period('day', 7)['key'], 'week' => self::period('week', 4)['key'], 'month' => self::period('month', 6)['key']];
 
         return GameChampion::query()->with('coupon')->where(function ($query) use ($since) {
             foreach ($since as $period => $key) {
                 $query->orWhere(fn ($q) => $q->where('period', $period)->where('period_key', '>=', $key));
             }
-        })->orderByDesc('period_key')->get()->groupBy('period')->toBase();
+        })->orderByDesc('period_key')->get()->groupBy('period')->toBase()->when($done->isNotEmpty(), fn (Collection $all) => $all->put(self::DONE, $done));
     }
 
-    /** The prizes a guest can see on the game's page: the real ones still left. */
+    /** The prizes a round can end in, as the game's page lists them: the real ones still left (chance 0 = given to winners only). */
     public static function shownPrizes(): Collection
     {
-        return GamePrize::query()->available()->where('kind', '!=', 'none')->orderBy('min_stars')->orderByDesc('weight')->get();
+        return GamePrize::query()->available()->where('kind', '!=', 'none')->where('weight', '>', 0)->orderBy('min_stars')->orderByDesc('weight')->get();
     }
 
     /** A first set of prizes for a restaurant that has none: small discounts, a better one for a good round. */

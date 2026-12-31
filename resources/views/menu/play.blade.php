@@ -9,8 +9,10 @@
         'run' => __('Swipe left and right to change lane, up to jump and down to slide under the gate. Collect the orders and deliver to the customers.'),
         'catch' => __('Drag left and right to catch what falls. Stay away from the chili: it costs a heart.'),
         'grill' => __('Read the ticket: put a patty on the grill and take it off in the green, then tap the toppings in the ticket’s order. Do not keep the customer waiting.'),
-        'caravan' => __('Swipe left and right to steer the camel, and up to jump the rocks and the sand. Fill the crate with dates, and hold ⚡ to run.'),
+        'caravan' => __('Swipe left and right to steer the camel, and up to jump the rocks and the sand. Collect what the order asks for, and hold ⚡ to run.'),
     ][$kind];
+    // a game given to a shop outside the plan sells on its own website and WhatsApp: nothing is collected at a counter
+    $counter = \App\Services\Marketing\Games::inPlan();
     $every = \App\Services\Marketing\Games::everyLabel();
     $texts = [
         'go' => __('Go!'), 'score' => __('Points'), 'best' => __('Your best'),
@@ -18,6 +20,9 @@
         'sending' => __('One moment…'), 'failed' => __('Could not reach the restaurant. Check your connection and try again.'),
         'won' => __('You won'), 'how' => __('Type the code when you order from the menu, or show it to the cashier. It works with your mobile number only.'),
         'shop' => __('You collect it in the shop: show this code at the counter with your mobile number. It is not used on an order.'), 'luck' => __('Better luck next time'), 'code' => __('Your code'), 'until' => __('Good until :date', ['date' => '__D__']),
+        'completed' => __('You completed every level!'), 'use' => __('Use it now'),
+        'useSite' => __('Shop with the discount'), 'howSite' => __('The button opens our website with the discount already in your cart. The code works once.'),
+        'useWhatsapp' => __('Send it to us on WhatsApp'), 'howWhatsapp' => __('Send us the code on WhatsApp with your order and the discount is taken off. It works once, with your mobile number.'),
         'scoreOnly' => __('Your score is on this week’s board.'), 'next' => __('Your next prize round: :date', ['date' => '__D__']),
         'rank' => __('You are number :rank this week', ['rank' => '__R__']), 'copied' => __('Copied'),
         'tried' => __('This was a try: nothing was recorded.'),
@@ -27,7 +32,9 @@
             'patty' => __('Patty'), 'cheese' => __('Cheese'), 'lettuce' => __('Lettuce'), 'tomato' => __('Tomato'), 'onion' => __('Onion'), 'sauce' => __('Sauce'),
             'burger' => __('Classic burger'), 'cheeseburger' => __('Classic cheeseburger'),
         ],
-        'caravan' => ['level' => __('Level :n'), 'farm' => __('The palm farm'), 'oasis' => __('The oasis: Medjool only!'), 'wrong' => __('Not a Medjool!'), 'dunes' => __('The dunes: dates stuffed with nuts'), 'road' => __('The caravan road: honey and nuts'), 'market' => __('The valley market: fill the gift box'), 'box' => __('The gift box is complete!'), 'double' => __('Golden date: double points!'), 'water' => __('A drink of water!')],
+        'caravan' => ['level' => __('Level :n'), 'order' => __('Collect the order'), 'farm' => __('The palm farm'), 'oasis' => __('The oasis'), 'dunes' => __('The dunes'), 'road' => __('The caravan road'), 'market' => __('The valley market'),
+            'goods' => ['dates' => __('Valley dates'), 'medjool' => __('Medjool dates'), 'almond' => __('Dates with almonds'), 'cashew' => __('Dates with cashews'), 'walnut' => __('Dates with walnuts'), 'honey' => __('Bee honey'), 'nuts' => __('Honey with nuts'), 'chocolate' => __('Dates with chocolate'), 'gift' => __('The gift box')],
+            'box' => __('The gift box is complete!'), 'double' => __('Golden date: double points!'), 'water' => __('A drink of water!')],
         'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp
@@ -101,7 +108,7 @@
                     @foreach ($prizes as $prize)
                         <li class="flex items-center gap-3 py-2.5">
                             <span class="min-w-0 flex-1 font-bold">{{ $prize->displayLabel() }}
-                                @if ($prize->shop_only)<span class="block text-xs font-semibold m-muted">{{ __('Collected in the shop.') }}</span>@endif
+                                @if ($prize->shop_only && $counter)<span class="block text-xs font-semibold m-muted">{{ __('Collected in the shop.') }}</span>@endif
                                 @if (\App\Http\Controllers\Menu\GameController::condition($prize) !== '')<span class="block text-xs font-semibold m-muted">{{ \App\Http\Controllers\Menu\GameController::condition($prize) }}</span>@endif
                             </span>
                             @if ($prize->min_stars > 0)<span class="shrink-0 text-sm" title="{{ trans_choice('{1} from one star|[2,*] from :count stars', $prize->min_stars, ['count' => $prize->min_stars]) }}" aria-label="{{ trans_choice('{1} from one star|[2,*] from :count stars', $prize->min_stars, ['count' => $prize->min_stars]) }}">{{ str_repeat('⭐', $prize->min_stars) }}</span>@endif
@@ -109,9 +116,14 @@
                     @endforeach
                 </ul>
                 <p class="mt-2 text-xs m-muted">{{ __('One prize round :every for each mobile number. The better you play in its :seconds seconds, the better the prizes you can get. When they are up you play on for the board.', ['every' => $every, 'seconds' => $config['seconds']]) }}</p>
+                @if ($finishPrize)
+                    <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-finish-prize>🏁 {{ __('Complete every level and win: :prize', ['prize' => $finishPrize->displayLabel()]) }}
+                        <span class="block text-xs font-semibold opacity-90">{{ __('Once for each mobile. Your phone remembers the level you reached.') }}</span>
+                    </p>
+                @endif
                 @if ($dayPrize)
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-day>🥇 {{ __('Highest score of the day wins: :prize', ['prize' => $dayPrize->displayLabel()]) }}
-                        @if ($dayPrize->shop_only)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
+                        @if ($dayPrize->shop_only && $counter)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
                         @if ($dayLeader)<span class="block text-xs font-semibold opacity-90" data-play-day-leader>{{ __('In the lead today: :name with :score', ['name' => $dayLeader['name'], 'score' => $dayLeader['score']]) }}</span>@endif
                         <span class="block text-xs font-semibold opacity-90">{{ __('A new winner every day: one daily prize for each mobile in :days days.', ['days' => \App\Services\Marketing\Games::DAY_WINNER_REST]) }}</span>
                     </p>
@@ -123,7 +135,7 @@
                 @endif
                 @if ($weekPrize)
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-week>🏆 {{ __('First of the week: :prize', ['prize' => $weekPrize->displayLabel()]) }}
-                        @if ($weekPrize->shop_only)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
+                        @if ($weekPrize->shop_only && $counter)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
                     </p>
                 @elseif ($settings['game_top_prize'] !== '')
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-top>🏆 {{ __('First of the week: :prize', ['prize' => $settings['game_top_prize']]) }}</p>
@@ -184,14 +196,24 @@
                 </span>
             </a>
         @endif
+        @if ($kind === 'caravan' && $site)
+            <a href="{{ $site }}" target="_blank" rel="noopener" class="card block space-y-2 text-center" data-play-site>
+                <span class="flex justify-center gap-2" aria-hidden="true">
+                    @foreach (['medjool', 'almond', 'honey', 'gift'] as $picture)<img src="/img/games/caravan/{{ $picture }}.webp" alt="" class="size-16 object-contain" loading="lazy" width="64" height="64">@endforeach
+                </span>
+                <span class="block font-black">{{ __('What you collected is on our website') }}</span>
+                <span class="block text-sm font-bold m-primary-text">{{ __('Shop now') }}</span>
+            </a>
+        @endif
         <button type="button" class="btn-primary min-h-14 w-full text-lg" data-play-again>🔁 {{ $try ? __('Play again') : __('Play again for the board') }}</button>
         <a href="{{ route('menu.show') }}" class="btn-ghost min-h-12 w-full">{{ __('Back to the menu') }}</a>
     </div>
 
     {{-- the week's board --}}
-    <section class="card" data-play-board @if ($board->isEmpty()) hidden @endif>
+    <section class="card" data-play-board @if ($try && $board->isEmpty()) hidden @endif>
         <h2 class="text-lg font-extrabold">🏆 {{ __('This week’s board') }}</h2>
         <ol class="m-divide mt-2 divide-y" data-play-board-list>
+            @if ($board->isEmpty())<li class="py-2 text-sm m-muted">{{ __('Nobody played this week yet: the first place is yours.') }}</li>@endif
             @foreach ($board as $i => $row)
                 <li class="flex items-center gap-3 py-2"><span class="w-6 shrink-0 text-center font-black">{{ $i + 1 }}</span><span class="min-w-0 flex-1 truncate font-bold">{{ $row['name'] }}</span><span class="shrink-0 font-black tabular-nums">{{ $row['score'] }}</span></li>
             @endforeach

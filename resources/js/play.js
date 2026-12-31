@@ -73,8 +73,11 @@ function start(root) {
         $('[data-play-try] [data-play-start]')?.addEventListener('click', begin);
     }
     $('[data-play-again]')?.addEventListener('click', begin);
-    $('[data-play-code]')?.addEventListener('click', (event) => {
-        const button = event.currentTarget;
+    result?.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-play-code]');
+        if (!button) {
+            return;
+        }
         navigator.clipboard?.writeText(button.dataset.code).then(() => {
             button.textContent = T.copied;
             setTimeout(() => { button.textContent = button.dataset.code; }, 1200);
@@ -133,10 +136,10 @@ function start(root) {
         }
         store.set('play_name', guest.name);
         store.set('play_phone', guest.phone);
-        const send = async (token, score) => {
+        const send = async (token, score, more = {}) => {
             for (let attempt = 0; attempt < 3; attempt++) {
                 try {
-                    return await post(cfg.finishUrl.replace('__TOKEN__', token), { score });
+                    return await post(cfg.finishUrl.replace('__TOKEN__', token), { score, ...more });
                 } catch {
                     await new Promise((resolve) => setTimeout(resolve, 1500));
                 }
@@ -148,9 +151,24 @@ function start(root) {
         // what the guest makes after it
         let prize = null;
         let after = null;
+        let journey = null;
         const played = await play(round.mode, (points) => {
             prize = send(round.token, points);
             after = prize.then(() => post(cfg.startUrl, { ...guest, device })).catch(() => null);
+        }, () => {
+            // every level is done: its prize is asked for at once, whatever becomes of the rest of the round
+            journey ??= (async () => {
+                const token = (await after)?.token ?? round.token;
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    try {
+                        return (await post(cfg.completeUrl.replace('__TOKEN__', token), {})).prize;
+                    } catch {
+                        await new Promise((resolve) => setTimeout(resolve, 1500));
+                    }
+                }
+
+                return null;
+            })();
         });
         const score = played.prizeScore ?? played.score;
         let outcome;
@@ -160,14 +178,37 @@ function start(root) {
             outcome = await prize;
             const board = await after;
             const more = played.score - played.prizeScore;
-            const second = board?.mode === 'score' ? await send(board.token, more) : null;
+            const second = board?.mode === 'score' ? await send(board.token, more, { after: round.token }) : null;
             if (outcome) {
                 outcome = { ...outcome, more, rank: second?.rank ?? outcome.rank, board: second?.board ?? outcome.board };
             }
         }
+        const completed = await journey;
+        if (outcome && completed) {
+            outcome = { ...outcome, completed };
+        }
         stage.hidden = true;
         busy = false;
         show(outcome, score);
+    }
+
+    /** A prize's code in its box, how it is used, and the link that uses it. */
+    function voucher(box, prize) {
+        const find = (name) => box.querySelector(`[data-play-${name}]`);
+        find('code-box').hidden = !prize.win;
+        if (!prize.win) {
+            return;
+        }
+        find('code').textContent = prize.code;
+        find('code').dataset.code = prize.code;
+        find('until').textContent = prize.until ? T.until.replace('__D__', prize.until) : '';
+        const use = find('use');
+        // a prize handed over at the counter has no link
+        use.hidden = !prize.url;
+        if (prize.url) use.href = prize.url;
+        use.textContent = { site: T.useSite, whatsapp: T.useWhatsapp }[prize.via] ?? T.use;
+        find('how').textContent = { site: T.howSite, whatsapp: T.howWhatsapp }[prize.via] ?? (prize.shop ? T.shop : T.how);
+        audio.win();
     }
 
     function show(outcome, score) {
@@ -183,6 +224,7 @@ function start(root) {
         more.hidden = !(outcome?.more > 0);
         more.textContent = outcome?.more > 0 ? T.more.replace('__N__', outcome.more) : '';
         prizeBox.hidden = true;
+        $('[data-play-completed]')?.remove();
         note.hidden = true;
         rank.hidden = true;
         if (!outcome) {
@@ -198,26 +240,24 @@ function start(root) {
             prizeBox.hidden = false;
             $('[data-play-prize-head]').textContent = outcome.prize.win ? `🎉 ${T.won}` : '';
             $('[data-play-prize-label]').textContent = outcome.prize.win ? outcome.prize.label : `${outcome.prize.label} 🙂`;
-            const codeBox = $('[data-play-code-box]');
-            codeBox.hidden = !outcome.prize.win;
-            if (outcome.prize.win) {
-                const code = $('[data-play-code]');
-                code.textContent = outcome.prize.code;
-                code.dataset.code = outcome.prize.code;
-                $('[data-play-until]').textContent = outcome.prize.until ? T.until.replace('__D__', outcome.prize.until) : '';
-                // a prize handed over in the shop: no link to the menu, and how to collect it
-                const use = $('[data-play-use]');
-                use.hidden = !outcome.prize.url;
-                if (outcome.prize.url) use.href = outcome.prize.url;
-                $('[data-play-how]').textContent = outcome.prize.shop ? T.shop : T.how;
-                audio.win();
-            }
+            voucher(prizeBox, outcome.prize);
         } else if (outcome.tried) {
             note.textContent = T.tried;
             note.hidden = false;
         } else {
             note.textContent = T.scoreOnly + (outcome.next ? ` ${T.next.replace('__D__', outcome.next)}` : '');
             note.hidden = false;
+        }
+        if (outcome.completed) {
+            // the prize of the last level, over the round's own
+            const box = prizeBox.cloneNode(true);
+            box.removeAttribute('data-play-prize');
+            box.setAttribute('data-play-completed', '');
+            box.querySelector('[data-play-prize-head]').textContent = `🏁 ${T.completed}`;
+            box.querySelector('[data-play-prize-label]').textContent = outcome.completed.label;
+            voucher(box, outcome.completed);
+            prizeBox.before(box);
+            box.hidden = false;
         }
         const board = $('[data-play-board]');
         if (outcome.board?.length) {
@@ -298,6 +338,14 @@ function start(root) {
 
     /** An emoji as a small picture drawn once: much faster than text on every frame, and the same size everywhere. */
     function sprite(char) {
+        if (!sprites.has(char) && char.startsWith('/')) {
+            // a photograph (a shop's own products): in its place as soon as it arrives
+            const picture = document.createElement('canvas');
+            picture.width = picture.height = 192;
+            const photo = Object.assign(new Image(), { src: char });
+            photo.onload = () => picture.getContext('2d').drawImage(photo, 0, 0, 192, 192);
+            sprites.set(char, picture);
+        }
         if (!sprites.has(char)) {
             const size = 128;
             const picture = document.createElement('canvas');
@@ -323,7 +371,7 @@ function start(root) {
      * Plays one round and resolves with its score, and with the score the prize round ended on when the guest played
      * on after it (onPrizeOver is called at that moment).
      */
-    function play(mode, onPrizeOver = null) {
+    function play(mode, onPrizeOver = null, onCompleted = null) {
         return new Promise((resolve) => {
             const ctx = canvas.getContext('2d');
             const hud = {
@@ -401,6 +449,7 @@ function start(root) {
                         // a try may start at any level of the game: ?level=2
                         from: () => (cfg.try ? Number(new URLSearchParams(location.search).get('level')) : Number(store.get(LEVEL_KEY))) || 1,
                         reached: (level) => cfg.try || store.set(LEVEL_KEY, level),
+                        finished: () => onCompleted?.(),
                     });
                 } catch (error) {
                     // no WebGL on this phone, or the scene could not be built: the flat game
@@ -560,7 +609,7 @@ function start(root) {
     // ───────────────────────────── the games ─────────────────────────────
     /** What the flat road looks like: the street of the delivery runner, or the desert of the caravan. */
     const STREET = { tall: ['🚗', '🚕', '🚌'], low: ['🚧', '🕳️'], beside: ['🌴', '🌳', '🏠', '🏪', '🌴'], food: FOOD, ground: 'rgba(255, 255, 255, .07)', road: '#2B303B', dash: 'rgba(255, 255, 255, .55)' };
-    const DESERT = { tall: ['🌵', '⛰️'], low: ['🪨', '🪵'], beside: ['🌴', '🌴', '🌵'], food: ['🌰'], ground: '#E0BC84', road: '#C4965A', dash: 'rgba(110, 68, 28, .4)', rider: '🐪' };
+    const DESERT = { tall: ['🌵', '⛰️'], low: ['🪨', '🪵'], beside: ['🌴', '🌴', '🌵'], food: ['dates', 'medjool', 'almond', 'cashew', 'honey', 'nuts'].map((name) => `/img/games/caravan/${name}.webp`), ground: '#E0BC84', road: '#C4965A', dash: 'rgba(110, 68, 28, .4)', rider: '🐪', sky: '#A9D3EA' };
     const GAMES = {
         caravan: (api) => GAMES.run(api, DESERT),
         grill: (api) => grillFlat(api, { tone: (...tune) => audio.tone(...tune), texts: T.grill, font: 'Cairo, sans-serif', brand: cfg.brand || '' }),
@@ -900,6 +949,10 @@ function start(root) {
                     const w = view.w;
                     const top = horizon();
                     // the sky is the page colour; the ground a shade lighter; the road dark
+                    if (look.sky) {
+                        ctx.fillStyle = look.sky;
+                        ctx.fillRect(0, 0, view.w, view.h);
+                    }
                     ctx.fillStyle = look.ground;
                     ctx.fillRect(0, top, w, view.h - top);
                     ctx.fillStyle = look.road;

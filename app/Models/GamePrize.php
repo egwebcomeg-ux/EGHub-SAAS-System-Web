@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\TenantModel;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /** A prize on the restaurant's game (App\Services\Marketing\Games): its chance, its stars and how many are left. */
 class GamePrize extends TenantModel
@@ -23,6 +24,12 @@ class GamePrize extends TenantModel
     public function menuItem(): BelongsTo
     {
         return $this->belongsTo(MenuItem::class);
+    }
+
+    /** The codes of the shop's own website this prize hands out. */
+    public function codes(): HasMany
+    {
+        return $this->hasMany(GameCode::class);
     }
 
     /** On, and something is still left of it. */

@@ -442,6 +442,9 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         Route::post('/game/prizes', [GameController::class, 'storePrize'])->name('game.prizes.store');
         Route::post('/game/prizes/suggested', [GameController::class, 'suggested'])->name('game.prizes.suggested');
         Route::post('/game/prizes/{prize}', [GameController::class, 'updatePrize'])->name('game.prizes.update');
+        Route::post('/game/prizes/{prize}/codes', [GameController::class, 'addCodes'])->middleware('throttle:20,1')->name('game.prizes.codes');
+        // a game given outside the plan: its winners' codes are marked used here, without the vouchers page
+        Route::post('/game/handover', [VouchersController::class, 'handOver'])->middleware('throttle:30,1')->name('game.handover');
         Route::post('/game/prizes/{prize}/delete', [GameController::class, 'destroyPrize'])->name('game.prizes.destroy');
     });
     // one page for every discount code: campaign coupons and loyalty vouchers (each side for whoever runs it today)

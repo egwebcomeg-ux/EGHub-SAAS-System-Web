@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\GameChampion;
+use App\Models\GameCode;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -543,5 +544,118 @@ class GamesTest extends TenantTestCase
         $this->assertFalse($this->as($other, fn () => Games::offers('caravan')));
         $this->assertFalse(Games::offers('caravan'));
         $this->assertTrue(Games::offers('invade'));
+    }
+
+    /** The dates shop on the free plan with its own game on, its website and its WhatsApp. */
+    private function datesShop(array $settings = []): Tenant
+    {
+        config(['services.games.caravan_tenants' => ['dates-shop']]);
+        $t = $this->restaurant('dates-shop', 'free');
+        $this->as($t, fn () => Settings::put($settings + ['game_enabled' => '1', 'game_kind' => 'caravan', 'game_site_url' => 'https://dates.test', 'whatsapp' => '01000000099']));
+
+        return $t;
+    }
+
+    public function test_codes_of_the_shops_website_go_one_to_a_guest_and_open_it_with_the_discount_and_then_the_games_own_go_on(): void
+    {
+        $t = $this->datesShop();
+        $prize = $this->prize($t, ['label' => 'خصم 5%', 'value' => 5, 'shop_only' => true]);
+        $this->as($t, fn () => GameCode::query()->create(['game_prize_id' => $prize->id, 'code' => 'WADI-1']));
+
+        $round = $this->begin('dates-shop', '01000000001');
+        $this->travel(45)->seconds();
+        $first = $this->end('dates-shop', $round['token'], 100)['prize'];
+        $this->assertSame(['WADI-1', 'site', 'https://dates.test/discount/WADI-1'], [$first['code'], $first['via'], $first['url']]);
+
+        // no codes left: a code of the game's own, sent to the shop on WhatsApp
+        $round = $this->begin('dates-shop', '01000000002', self::DEVICE_B);
+        $this->travel(45)->seconds();
+        $second = $this->end('dates-shop', $round['token'], 100)['prize'];
+        $this->assertNotSame('WADI-1', $second['code']);
+        $this->assertSame('whatsapp', $second['via']);
+        $this->assertStringContainsString($second['code'], urldecode($second['url']));
+        $this->as($t, function () {
+            $this->assertSame(0, GameCode::query()->left()->count());
+            // neither can be spent on an order here
+            $this->assertSame(2, Coupon::query()->where('shop_only', true)->count());
+        });
+
+        // the owner checks the code the guest sent: once, with the guest's mobile
+        $owner = $this->owner($t);
+        $this->actingAs($owner)->post($this->dashUrl('/game/handover'), ['code' => $second['code'], 'phone' => '01000000001'])->assertSessionHasErrors('phone');
+        $this->actingAs($owner)->post($this->dashUrl('/game/handover'), ['code' => $second['code'], 'phone' => '01000000002'])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->post($this->dashUrl('/game/handover'), ['code' => $second['code'], 'phone' => '01000000002'])->assertSessionHasErrors('code');
+    }
+
+    public function test_the_owner_adds_codes_to_a_prize_and_a_known_or_a_bad_code_is_not_added(): void
+    {
+        $t = $this->datesShop();
+        $prize = $this->prize($t);
+        $owner = $this->owner($t);
+
+        $this->actingAs($owner)->post($this->dashUrl("/game/prizes/{$prize->id}/codes"), ['codes' => "wadi-1\nWADI-2\nWADI-2"])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->post($this->dashUrl("/game/prizes/{$prize->id}/codes"), ['codes' => "WADI-2\nWADI-3"])->assertSessionHasNoErrors();
+        $this->actingAs($owner)->post($this->dashUrl("/game/prizes/{$prize->id}/codes"), ['codes' => "WADI-4\nخصم"])->assertSessionHasErrors('codes');
+        $this->assertSame(['WADI-1', 'WADI-2', 'WADI-3'], $this->as($t, fn () => GameCode::query()->orderBy('id')->pluck('code')->all()));
+        $this->actingAs($owner)->get($this->dashUrl('/game'))->assertOk()->assertSee('data-game-codes', false)->assertSee('data-game-handover', false);
+
+        // another restaurant neither reaches the prize nor sees the codes
+        $other = $this->restaurant('cafe-b', 'business');
+        $this->actingAs($this->owner($other))->post($this->dashUrl("/game/prizes/{$prize->id}/codes"), ['codes' => 'WADI-9'])->assertNotFound();
+        $this->assertSame(0, $this->as($other, fn () => GameCode::query()->count()));
+    }
+
+    public function test_completing_every_level_wins_its_prize_once_and_not_before_there_was_time_to_get_there(): void
+    {
+        $t = $this->datesShop();
+        $this->prize($t, ['label' => 'خصم 5%', 'value' => 5]);
+        $ten = $this->prize($t, ['label' => 'خصم 10%', 'value' => 10, 'weight' => 0, 'shop_only' => true]);
+        $complete = fn (string $token) => $this->postJson($this->pathUrl('dates-shop', "play/$token/complete"))->assertOk()->json('prize');
+
+        $round = $this->begin('dates-shop', '01000000001');
+        $this->travel(200)->seconds();
+        // no prize is put on it yet
+        $this->assertNull($complete($round['token']));
+        $this->as($t, fn () => Settings::put(['game_finish_prize_id' => (string) $ten->id]));
+        $this->get($this->pathUrl('dates-shop', 'play'))->assertOk()->assertSee('data-play-finish-prize', false);
+
+        $quick = $this->begin('dates-shop', '01000000002', self::DEVICE_B);
+        $this->travel(20)->seconds();
+        $this->assertNull($complete($quick['token']));
+
+        $won = $complete($round['token']);
+        $this->assertSame(['خصم 10%', true], [$won['label'], $won['win']]);
+        // asked again, and after another journey: the same voucher
+        $this->assertSame($won['code'], $complete($round['token'])['code']);
+        $this->assertSame(1, $this->as($t, fn () => GameChampion::query()->where('period', Games::DONE)->count()));
+        // chance 0: never the prize of a round
+        $this->assertSame('خصم 5%', $this->end('dates-shop', $round['token'], 500)['prize']['label']);
+        // used: it is not given again
+        $this->as($t, fn () => Coupon::query()->where('code', $won['code'])->update(['uses' => 1]));
+        $this->assertNull($complete($round['token']));
+    }
+
+    public function test_a_board_round_played_straight_after_the_prize_round_counts_with_its_score(): void
+    {
+        $a = $this->restaurant('cafe-a', 'business');
+        $this->turnOn($a);
+        $this->prize($a);
+
+        $prize = $this->begin('cafe-a', '01000000001');
+        $this->travel(30)->seconds();
+        $this->end('cafe-a', $prize['token'], 100);
+        $board = $this->begin('cafe-a', '01000000001');
+        $this->assertSame('score', $board['mode']);
+        $this->travel(30)->seconds();
+        $finish = fn (string $token, string $after) => $this->postJson($this->pathUrl('cafe-a', "play/$token/finish"), ['score' => 50, 'after' => $after])->assertOk()->json();
+        $this->assertSame(150, $finish($board['token'], $prize['token'])['score']);
+
+        // another guest's round, or one that ended long before, adds nothing
+        $other = $this->begin('cafe-a', '01000000001');
+        $this->travel(5)->minutes();
+        $late = $this->begin('cafe-a', '01000000001');
+        $this->travel(30)->seconds();
+        $this->assertSame(50, $finish($late['token'], $prize['token'])['score']);
+        $this->assertSame(50, $finish($other['token'], str_repeat('a', 24))['score']);
     }
 }

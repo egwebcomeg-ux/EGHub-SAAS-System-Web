@@ -214,6 +214,7 @@ Route::post('/wait/{token}/leave', [WaitlistController::class, 'leave'])->where(
 Route::get('/play', [GameController::class, 'show'])->name('play');
 Route::post('/play/start', [GameController::class, 'start'])->middleware('throttle:20,1')->name('play.start');
 Route::post('/play/{token}/finish', [GameController::class, 'finish'])->where('token', '[a-f0-9]{24}')->middleware('throttle:30,1')->name('play.finish');
+Route::post('/play/{token}/complete', [GameController::class, 'complete'])->where('token', '[a-f0-9]{24}')->middleware('throttle:30,1')->name('play.complete');
 
 // The restaurant's links page (menu, order, book, WhatsApp, socials, map, hours): what a QR can open instead of the menu
 Route::get('/links', [LinksController::class, 'show'])->middleware('page.cache:menu')->name('links');

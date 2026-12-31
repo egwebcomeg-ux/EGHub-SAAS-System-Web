@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coupon;
+use App\Models\GameCode;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -23,6 +24,9 @@ use Illuminate\View\View;
  */
 class GameController extends Controller
 {
+    /** Codes of the shop's website added in one go. */
+    public const MAX_CODES = 2000;
+
     public function index(): View
     {
         // the winners of yesterday, last week and last month are crowned every night; the owner who looks first does not wait for it
@@ -34,7 +38,7 @@ class GameController extends Controller
 
         return view('dashboard.game', [
             'settings' => $settings,
-            'prizes' => GamePrize::query()->with('menuItem')->orderBy('min_stars')->orderByDesc('weight')->orderBy('id')->get(),
+            'prizes' => GamePrize::query()->with('menuItem')->withCount(['codes', 'codes as codes_left_count' => fn ($q) => $q->left()])->orderBy('min_stars')->orderByDesc('weight')->orderBy('id')->get(),
             'items' => MenuItem::query()->where('is_active', true)->orderBy('name')->get(['id', 'name', 'name_en', 'price']),
             'enabled' => Games::enabled(),
             'url' => Games::url(),
@@ -72,7 +76,9 @@ class GameController extends Controller
             'game_month_prize_id' => $ownPrize,
             'game_week_prize_id' => $ownPrize,
             'game_day_prize_id' => $ownPrize,
-        ], [], ['game_month_prize_id' => __('Prize'), 'game_week_prize_id' => __('Prize'), 'game_day_prize_id' => __('Prize')]);
+            'game_finish_prize_id' => $ownPrize,
+            'game_site_url' => 'nullable|url:https|max:150',
+        ], [], ['game_finish_prize_id' => __('Prize'), 'game_site_url' => __('Your website'), 'game_month_prize_id' => __('Prize'), 'game_week_prize_id' => __('Prize'), 'game_day_prize_id' => __('Prize')]);
         Settings::put([
             'game_enabled' => $request->boolean('game_enabled') ? '1' : '0',
             'game_kind' => $data['game_kind'],
@@ -86,6 +92,8 @@ class GameController extends Controller
             'game_week_days' => (string) ($data['game_week_days'] ?? 3),
             'game_day_prize_id' => (string) ($data['game_day_prize_id'] ?? ''),
             'game_day_days' => (string) ($data['game_day_days'] ?? 3),
+            'game_finish_prize_id' => (string) ($data['game_finish_prize_id'] ?? ''),
+            'game_site_url' => rtrim((string) ($data['game_site_url'] ?? ''), '/'),
             'game_items' => implode(',', $data['game_items'] ?? []),
         ]);
         Audit::record('game.settings', $data['game_kind'], ['enabled' => $request->boolean('game_enabled'), 'every_days' => (int) $data['game_every_days']]);
@@ -117,6 +125,31 @@ class GameController extends Controller
         return redirect()->to(route('dash.game').'#prizes')->with('ok', __('Prize removed.'));
     }
 
+    /**
+     * Codes the shop made on its own website, one to a line, for the game to hand out with this prize. A code already
+     * here (for any prize, or a voucher of this restaurant) is left out.
+     */
+    public function addCodes(Request $request, GamePrize $prize): RedirectResponse
+    {
+        abort_if($prize->kind === 'none', 404);
+        $request->validate(['codes' => 'required|string|max:200000'], [], ['codes' => __('Codes')]);
+        $codes = collect(preg_split('/[\s,;]+/', (string) $request->input('codes'), -1, PREG_SPLIT_NO_EMPTY))->map(fn (string $code) => Coupon::normalize($code))->unique()->values();
+        $bad = $codes->first(fn (string $code) => ! preg_match('/^[A-Z0-9_-]{3,30}$/', $code));
+        if ($bad !== null || $codes->count() > self::MAX_CODES) {
+            return redirect()->to(route('dash.game').'#prizes')->withInput()->withErrors(['codes' => $bad !== null
+                ? __('“:code” is not a code: letters, digits and dashes, one code to a line.', ['code' => mb_substr($bad, 0, 40)])
+                : __('Up to :n codes at once.', ['n' => self::MAX_CODES])]);
+        }
+        $known = $codes->chunk(500)->flatMap(fn ($some) => [
+            ...GameCode::query()->whereIn('code', $some)->pluck('code'), ...Coupon::query()->whereIn('code', $some)->pluck('code'),
+        ]);
+        $new = $codes->diff($known);
+        $new->each(fn (string $code) => GameCode::query()->create(['game_prize_id' => $prize->id, 'code' => $code]));
+        Audit::record('game.codes_added', $prize->label, ['count' => $new->count()]);
+
+        return redirect()->to(route('dash.game').'#prizes')->with('ok', __(':added codes added, :skipped were already here.', ['added' => $new->count(), 'skipped' => $codes->count() - $new->count()]));
+    }
+
     /** A first set of prizes, for a restaurant that has none yet. */
     public function suggested(): RedirectResponse
     {
@@ -138,7 +171,7 @@ class GameController extends Controller
             'value' => [Rule::requiredIf(in_array($kind, ['percent', 'amount'], true)), 'nullable', 'numeric', 'min:1', $kind === 'percent' ? 'max:100' : 'max:100000'],
             'min_order' => 'nullable|numeric|min:0|max:1000000',
             'menu_item_id' => [Rule::requiredIf($kind === 'item'), 'nullable', Rule::exists('menu_items', 'id')->where('tenant_id', tenant()->getTenantKey())],
-            'weight' => 'required|integer|min:1|max:1000',
+            'weight' => 'required|integer|min:0|max:1000',
             'min_stars' => 'required|integer|min:0|max:3',
             'stock' => 'nullable|integer|min:0|max:1000000',
         ], [], ['label' => __('Prize'), 'value' => __('Value'), 'menu_item_id' => __('Item'), 'weight' => __('Chance'), 'stock' => __('How many')]);

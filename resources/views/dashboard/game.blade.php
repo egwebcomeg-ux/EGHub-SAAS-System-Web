@@ -99,6 +99,24 @@
                 </div>
             </div>
             <p class="text-xs text-navy-500">{{ __('After the prize round the guest keeps playing for the week’s board (Saturday to Friday). The first of the week’s prize written here is yours to hand over: the board below shows the mobile. To have it given by itself, pick a weekly prize below.') }}</p>
+            @if (isset(\App\Services\Marketing\Games::LEVELED[\App\Services\Marketing\Games::kind()]))
+                <div>
+                    <label class="field-label" for="g-finish">🏁 {{ __('Prize for completing every level (once for each mobile)') }}</label>
+                    <select class="field" id="g-finish" name="game_finish_prize_id">
+                        <option value="">{{ __('No prize') }}</option>
+                        @foreach ($prizes->where('kind', '!=', 'none') as $prize)
+                            <option value="{{ $prize->id }}" @selected((string) old('game_finish_prize_id', $settings['game_finish_prize_id']) === (string) $prize->id)>{{ $prize->label }}</option>
+                        @endforeach
+                    </select>
+                    @error('game_finish_prize_id')<div class="field-error">{{ $message }}</div>@enderror
+                </div>
+            @endif
+            <div>
+                <label class="field-label" for="g-site">{{ __('Your website (optional)') }}</label>
+                <input class="field" id="g-site" type="url" name="game_site_url" maxlength="150" dir="ltr" value="{{ old('game_site_url', $settings['game_site_url']) }}" placeholder="https://">
+                @error('game_site_url')<div class="field-error">{{ $message }}</div>@enderror
+                <p class="mt-1 text-xs text-navy-500">{{ __('For a shop that sells on its own Shopify website: the codes you add to a prize below open it with the discount applied.') }}</p>
+            </div>
             {{-- a prize given by itself to the highest score of each day, week and month --}}
             @foreach ([
                 'day' => ['🥇', __('Prize for the highest score of each day'), __('No daily prize')],
@@ -142,6 +160,7 @@
                     <button class="btn-primary mt-3 min-h-11 px-5">{{ __('Add the ready set') }}</button>
                 </form>
             @endif
+            @error('codes')<div class="field-error">{{ $message }}</div>@enderror
             @foreach ($prizes as $prize)
                 <details class="rounded-2xl border border-navy-100" data-game-prize="{{ $prize->id }}">
                     <summary class="flex cursor-pointer flex-wrap items-center gap-x-3 gap-y-1 p-3">
@@ -164,6 +183,20 @@
                 </div>
             </details>
         </section>
+
+        {{-- a game given outside the plan: the codes its guests send are marked used here --}}
+        @unless (\App\Services\Marketing\Games::inPlan())
+            <section class="card" data-game-handover>
+                <h2 class="text-lg font-extrabold">✅ {{ __('A guest sent you a code?') }}</h2>
+                <p class="mt-1 text-sm text-navy-500">{{ __('Check it here before you give the discount: it works once, with the mobile the guest played with.') }}</p>
+                <form method="post" action="{{ route('dash.game.handover') }}" class="mt-3 grid gap-3 sm:grid-cols-3">
+                    @csrf
+                    <div><label class="field-label" for="h-code">{{ __('Voucher code') }}</label><input class="field uppercase" id="h-code" name="code" maxlength="30" required value="{{ old('code') }}" dir="ltr" autocomplete="off">@error('code')<div class="field-error">{{ $message }}</div>@enderror</div>
+                    <div><label class="field-label" for="h-phone">{{ __('Guest mobile') }}</label><input class="field" id="h-phone" name="phone" maxlength="20" required value="{{ old('phone') }}" dir="ltr" inputmode="tel">@error('phone')<div class="field-error">{{ $message }}</div>@enderror</div>
+                    <div class="flex items-end"><button class="btn-primary min-h-11 w-full">{{ __('Check and use it') }}</button></div>
+                </form>
+            </section>
+        @endunless
 
         {{-- the last prizes that came out --}}
         @if ($recent->isNotEmpty())
@@ -213,16 +246,17 @@
         @foreach ([
             'day' => ['🥇', __('Highest score today'), __('Nobody played today yet.'), __('No daily prize is chosen: pick one in the game’s settings.')],
             'week' => ['🏆', __('First of the week'), '', ''],
+            'done' => ['🏁', __('Completed every level'), '', ''],
             'month' => ['🏅', __('Highest score of the month'), __('Nobody played this month yet.'), __('No monthly prize is chosen: pick one in the game’s settings.')],
         ] as $period => [$icon, $title, $nobody, $noPrize])
             @php
                 $winners = $champions->get($period, collect());
             @endphp
             {{-- the running week has its board below: this card is for the weeks that were given a prize --}}
-            @continue($period === 'week' && $winners->isEmpty())
+            @continue(in_array($period, ['week', 'done'], true) && $winners->isEmpty())
             <section class="card" data-game-{{ $period }}>
                 <h2 class="text-lg font-extrabold">{{ $icon }} {{ $title }}</h2>
-                @if ($period !== 'week')
+                @if (! in_array($period, ['week', 'done'], true))
                     @if ($leaders[$period])
                         <p class="mt-2 text-sm" data-game-leader="{{ $period }}"><span class="font-bold">{{ $leaders[$period]['full_name'] }}</span> <span dir="ltr" class="text-navy-500">{{ $leaders[$period]['phone'] }}</span> · <span class="font-black tabular-nums">{{ $leaders[$period]['score'] }}</span></p>
                     @else
@@ -234,8 +268,8 @@
                 @endif
                 @foreach ($winners as $champion)
                     <div class="mt-3 border-t border-navy-100 pt-3 text-sm" data-game-champion="{{ $period }}">
-                        <p class="text-xs font-semibold text-navy-500" dir="ltr">{{ $champion->period_key }}</p>
-                        <p><span class="font-bold">{{ $champion->name }}</span> <span dir="ltr" class="text-navy-500">{{ $champion->phone }}</span> · <span class="font-black tabular-nums">{{ $champion->score }}</span></p>
+                        <p class="text-xs font-semibold text-navy-500" dir="ltr">{{ $period === 'done' ? local_time($champion->created_at, 'Y-m-d') : $champion->period_key }}</p>
+                        <p><span class="font-bold">{{ $champion->name }}</span> <span dir="ltr" class="text-navy-500">{{ $champion->phone }}</span>@if ($period !== 'done') · <span class="font-black tabular-nums">{{ $champion->score }}</span>@endif</p>
                         <p class="text-xs text-navy-500">{{ $champion->prize_label }}
                             @if ($champion->coupon) · <span dir="ltr" class="font-bold">{{ $champion->coupon->code }}</span> · {{ $champion->coupon->uses > 0 ? ($champion->coupon->shop_only ? __('handed over') : __('used')) : ($champion->coupon->expires_at && $champion->coupon->expires_at->isPast() ? __('expired') : ($champion->coupon->shop_only ? __('not collected yet') : __('not used yet'))) }} @endif
                         </p>

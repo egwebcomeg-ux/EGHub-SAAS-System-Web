@@ -49,7 +49,8 @@
         </div>
         <div>
             <label class="field-label" for="{{ $id }}-weight">{{ __('Chance') }}</label>
-            <input class="field" id="{{ $id }}-weight" type="number" name="weight" min="1" max="1000" value="{{ $value('weight', 10) }}" dir="ltr" required>
+            <input class="field" id="{{ $id }}-weight" type="number" name="weight" min="0" max="1000" value="{{ $value('weight', 10) }}" dir="ltr" required>
+            <p class="mt-1 text-xs text-navy-500">{{ __('0 = never by chance: for winners only.') }}</p>
         </div>
         <div>
             <label class="field-label" for="{{ $id }}-stars">{{ __('Comes out from') }}</label>
@@ -75,6 +76,19 @@
         @endif
     </div>
 </form>
+@if ($p && $p->kind !== 'none')
+    {{-- the shop's own website: codes made there, handed out one to a guest --}}
+    <form method="post" action="{{ route('dash.game.prizes.codes', $p) }}" class="mt-4 space-y-2 border-t border-navy-100 pt-3" data-game-codes>
+        @csrf
+        <label class="field-label" for="{{ $id }}-codes">{{ __('Discount codes of your own website (optional)') }}</label>
+        <p class="text-xs text-navy-500">{{ __('Make single-use codes with this discount on your website (Shopify: Discounts), and paste them here, one to a line. Each winner gets a code of their own; when they run out the game goes on with codes of its own.') }}</p>
+        <textarea class="field" id="{{ $id }}-codes" name="codes" rows="3" dir="ltr" required placeholder="WADI-7KQ2"></textarea>
+        <div class="flex flex-wrap items-center gap-3">
+            <button class="btn-ghost min-h-11 border px-4">{{ __('Add the codes') }}</button>
+            <span class="text-sm text-navy-500">{{ __('Left: :left of :all', ['left' => $p->codes_left_count, 'all' => $p->codes_count]) }}</span>
+        </div>
+    </form>
+@endif
 @if ($p)
     <form method="post" action="{{ route('dash.game.prizes.destroy', $p) }}" id="{{ $id }}-delete" onsubmit="return confirm(@js(__('Remove this prize?')))">@csrf</form>
 @endif

@@ -17,9 +17,10 @@
  * The light is one clear morning for the whole round: nothing is mirrored on the trail and no light moves over it.
  */
 import {
-    BackSide, BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
-    DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry, InstancedMesh, LatheGeometry, Mesh,
-    MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Scene, SphereGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3,
+    BackSide, BoxGeometry, BufferGeometry, CatmullRomCurve3, CircleGeometry, Color, ConeGeometry, CylinderGeometry,
+    DirectionalLight, DoubleSide, Float32BufferAttribute, Fog, Group, HemisphereLight, IcosahedronGeometry,
+    InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial, Object3D, PerspectiveCamera, PlaneGeometry, Scene,
+    SphereGeometry, Sprite, SpriteMaterial, SRGBColorSpace, Texture, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { goods, scenery } from './caravan-places.js';
@@ -35,17 +36,21 @@ const JUMP = 0.66;
 /** The dunes repeat themselves after this many metres, so one piece of land can roll for ever. */
 const LAND = 75;
 /**
- * The levels in their order: the name of the place (a text), how much is a full load and of what (`goods`), what is mixed
- * in and must be left (`wrong`), how many of each when the load is a gift box (`each`), how fast the camel goes there
+ * The levels in their order, each a customer's order: the name of the place (a text), how much is a full load and of what
+ * (`goods`, the shop's own products), how many of each when there are several (`each`), how fast the camel goes there
  * (`pace`), how many of the palms of each row and of the plants stand there (0 to 1), and what is beside the trail.
  */
 const LEVELS = [
-    { name: 'farm', need: 14, goods: ['dates'] },
-    { name: 'oasis', need: 12, goods: ['medjool'], wrong: 'zaghloul', water: true },
-    { name: 'dunes', need: 12, goods: ['stuffed'], storm: true, dunes: true, palms: [0, 0, 0.15], tufts: 0.12 },
-    { name: 'road', need: 12, goods: ['honey', 'nuts'], pace: 1.1, tents: true, palms: [0.12, 0, 0.5], tufts: 0.5 },
-    { name: 'market', need: 10, goods: ['medjool', 'stuffed', 'honey', 'nuts', 'chocolate'], each: 2, stalls: true, palms: [0, 0, 0.75], tufts: 0 },
+    { name: 'farm', need: 12, goods: ['dates'] },
+    { name: 'oasis', need: 12, goods: ['medjool'], water: true },
+    { name: 'dunes', need: 12, goods: ['almond', 'cashew', 'walnut'], each: 4, storm: true, dunes: true, palms: [0, 0, 0.15], tufts: 0.12 },
+    { name: 'road', need: 10, goods: ['honey', 'nuts'], each: 5, pace: 1.1, tents: true, palms: [0.12, 0, 0.5], tufts: 0.5 },
+    { name: 'market', need: 10, goods: ['medjool', 'almond', 'honey', 'nuts', 'chocolate'], each: 2, stalls: true, palms: [0, 0, 0.75], tufts: 0 },
 ];
+/** The shop's products, cut out of its own photographs (public/img/games/caravan). */
+const ART = '/img/games/caravan/';
+/** What stands in for a product while its photograph has not arrived: one of the things built in code. */
+const STAND_IN = { dates: 'dates', medjool: 'medjool', almond: 'stuffed', cashew: 'stuffed', walnut: 'stuffed', honey: 'honey', nuts: 'nuts', chocolate: 'chocolate' };
 /** The bonus of a full load, and of the gift box that ends the last level. */
 const LOAD_BONUS = 10;
 const BOX_BONUS = 30;
@@ -105,7 +110,7 @@ function stone(seed, detail = 2) {
 }
 
 /** Builds the desert once (it is kept between rounds) and returns what starts a round in it. */
-export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reached = () => {} }) {
+export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reached = () => {}, finished = () => {} }) {
     const { brand, logo, drawLogo } = stage;
     /** The logo as large as the plate allows: a wide one on a cream plate, any other in its disc. */
     const drawPlate = (c, x, y, w, h) => {
@@ -283,7 +288,6 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
     const ripe = standard(0x5a2a10, { normalMap: wrinkles, roughness: 0.3, envMapIntensity: 1.15 });
     const amber = standard(0x8a4716, { normalMap: wrinkles, roughness: 0.28, envMapIntensity: 1.15 });
     const medjool = standard(0x451d0b, { normalMap: wrinkles, roughness: 0.34, envMapIntensity: 1.2 });
-    const zaghloul = standard(0xb3141f, { roughness: 0.2, envMapIntensity: 1.1 });
     const goldSkin = standard(0xffc02e, { normalMap: wrinkles, metalness: 0.85, roughness: 0.22, envMapIntensity: 1.5, emissive: 0x5c3a00 });
     const cap = lambert(0xc79a55);
     const datePoints = [[0, -0.3], [0.07, -0.285], [0.125, -0.22], [0.15, -0.1], [0.152, 0.04], [0.135, 0.17], [0.09, 0.26], [0, 0.29]].map(([x, y]) => new Vector2(x, y));
@@ -891,14 +895,6 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
 
             return group;
         },
-        zaghloul() {
-            // red, slender and smooth
-            const group = new Group();
-            group.add(date(zaghloul, -0.2, 0, 0, 0.1, 0.42, 1.15), date(zaghloul, 0.2, 0.02, 0, 0.1, -0.42, 1.15), date(zaghloul, 0, 0.12, -0.14, 0.1, 0, 1.15));
-            group.children.forEach((one) => one.scale.multiply(new Vector3(0.78, 1.14, 0.78)));
-
-            return group;
-        },
         golden() {
             const group = new Group();
             group.add(date(goldSkin, 0, 0, 0, 0, 0.25, 1.75));
@@ -925,13 +921,37 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
     }, true);
     const heapSand = standard(0xffffff, { map: heapMap, normalMap: ripples, roughness: 0.95, envMapIntensity: 0.15 });
     const props = models(scene);
-    const FLOATING = ['dates', 'medjool', 'zaghloul', 'stuffed', 'nuts', 'honey', 'chocolate', 'golden', 'jar'];
+    const FLOATING = [...Object.keys(STAND_IN), 'golden', 'jar'];
+    // the photographs, and each as a picture that always faces the camera
+    const photos = Object.fromEntries([...Object.keys(STAND_IN), 'gift'].map((name) => [name, Object.assign(new Image(), { src: `${ART}${name}.webp` })]));
+    const here = (name) => photos[name].complete && photos[name].naturalWidth > 0;
+    const skins2d = {};
+    const product = (name) => {
+        if (!here(name)) {
+            return MAKE[STAND_IN[name]]();
+        }
+        skins2d[name] ??= (() => {
+            const map = new Texture(photos[name]);
+            map.colorSpace = SRGBColorSpace;
+            map.anisotropy = 4;
+            map.needsUpdate = true;
+
+            return new SpriteMaterial({ map, alphaTest: 0.05, toneMapped: false, fog: false });
+        })();
+        const group = new Group();
+        const picture = new Sprite(skins2d[name]);
+        picture.scale.setScalar(1.85);
+        picture.position.y = 0.2;
+        group.add(picture);
+
+        return group;
+    };
     const DEPTH = { boulder: 1.0, cactus: 0.8 };
     const pool = {};
     let things = [];
     const put = (thing) => {
         const key = thing.model ?? thing.char;
-        const object = thing.model ? (pool[key]?.pop() ?? MAKE[thing.model]()) : props.take(thing.char);
+        const object = thing.model ? (pool[key]?.pop() ?? (STAND_IN[thing.model] ? product(thing.model) : MAKE[thing.model]())) : props.take(thing.char);
         const floating = !thing.model || FLOATING.includes(thing.model);
         object.visible = true;
         object.position.set(LANES[thing.lane], floating ? 1.05 : 0, SPAWN_Z);
@@ -952,30 +972,15 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
         }
     };
 
-    // ───────────── photographs of what to collect and what to leave, for the signs under the load ─────────────
-    let photos = null;
-    const photograph = () => {
-        const studio = new Scene();
-        studio.background = new Color(0xfff3d6);
-        const light = new DirectionalLight(0xffffff, 2.6);
-        light.position.set(-2, 3, 4);
-        studio.add(light, new HemisphereLight(0xffffff, 0xd9b98a, 1.5));
-        const from3d = stage.renderer.domElement;
-        const side = Math.min(from3d.width, from3d.height);
-        // only the square in the middle of the picture is kept
-        const lens = new PerspectiveCamera((2 * Math.atan((0.26 * from3d.height) / side) * 180) / Math.PI, from3d.width / from3d.height, 0.1, 20);
-        lens.position.set(0, 0.03, 2.7);
-        photos = Object.fromEntries([...new Set(LEVELS.flatMap(({ goods: list, wrong }) => (wrong ? [...list, wrong] : list)))].map((model) => {
-            const thing = MAKE[model]();
-            studio.add(thing);
-            stage.renderer.render(studio, lens);
-            studio.remove(thing);
-            const photo = document.createElement('canvas');
-            photo.width = photo.height = 128;
-            photo.getContext('2d').drawImage(from3d, (from3d.width - side) / 2, (from3d.height - side) / 2, side, side, 0, 0, 128, 128);
-
-            return [model, photo];
-        }));
+    /** A product's photograph in a white circle, as the signs and the order show it. */
+    const badge = (c, name, cx, cy, r) => {
+        c.fillStyle = '#fffaf0';
+        c.beginPath();
+        c.arc(cx, cy, r, 0, Math.PI * 2);
+        c.fill();
+        if (here(name)) {
+            c.drawImage(photos[name], cx - r * 0.88, cy - r * 0.88, r * 1.76, r * 1.76);
+        }
     };
     /** Words are laid out in their own direction: the page's canvas is left to right, for «+3». */
     const write = (c, text, ...rest) => {
@@ -1015,8 +1020,10 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
         enter(place, true);
         let shown = 0;
         let double = 0;
-        const banner = { text: '', small: '', life: 0 };
-        const say = (text, small = '', life = 1.8) => Object.assign(banner, { text, small, life });
+        const banner = { text: '', small: '', life: 0, order: null };
+        const say = (text, small = '', life = 1.8, order = null) => Object.assign(banner, { text, small, life, order });
+        /** The place's order: which products, and how many of each. */
+        const order = () => say(texts[place.name] ?? '', `${(texts.level ?? '').replace(':n', level + 1)} · ${texts.order ?? ''}`, 3.4, place);
         let greeted = false;
         const button = () => ({ x: view.w - 56, y: view.h - 66, r: 34 });
         const speed = () => (lerp(12, 20, state.level) + state.extra * 5) * (place.pace ?? 1);
@@ -1061,9 +1068,7 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
                     jarIn = between(12, 17);
                     put({ kind: 'water', model: 'jar', lane: l });
                 } else if (Math.random() < 0.66) {
-                    place.wrong && Math.random() < 0.34
-                        ? put({ kind: 'wrong', model: place.wrong, lane: l })
-                        : put({ kind: 'good', model: wanted(), points: 2, lane: l });
+                    put({ kind: 'good', model: wanted(), points: 2, lane: l });
                 }
             });
         };
@@ -1076,7 +1081,8 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
             // the journey is over: the next round sets out from the farm again
             reached(last ? 1 : level + 2);
             if (last) {
-                say(texts.box ?? '', `+${BOX_BONUS}`, 2.8);
+                say(texts.box ?? '', `+${BOX_BONUS}`, 3.4, { goods: ['gift'] });
+                finished();
                 [523, 659, 784].forEach((note) => tone(note, 0.4, 'triangle', 0.04));
 
                 return;
@@ -1084,7 +1090,7 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
             level += 1;
             place = LEVELS[level];
             enter(place);
-            say(texts[place.name] ?? '', (texts.level ?? '').replace(':n', level + 1), 2.8);
+            order();
             tone(523, 0.16, 'triangle', 0.06);
             tone(784, 0.3, 'triangle', 0.05);
         };
@@ -1096,11 +1102,6 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
                 float(texts.water ?? '', sx, sy, '#8fe0ff');
                 tone(520, 0.1, 'sine', 0.06);
                 tone(780, 0.16, 'sine', 0.05);
-            } else if (thing.kind === 'wrong') {
-                state.combo = 0;
-                lose(2);
-                float(texts.wrong ?? '', sx, sy, '#ffd0c8');
-                tone(200, 0.18, 'sawtooth', 0.05);
             } else {
                 state.combo += 1;
                 add(thing.points * times(), sx, sy, thing.kind);
@@ -1174,7 +1175,7 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
             update(dt) {
                 if (!greeted) {
                     greeted = true;
-                    say(texts[place.name] ?? '', (texts.level ?? '').replace(':n', level + 1), 2.2);
+                    order();
                 }
                 if (!dashing && sprintBy !== null && energy > 0.2) {
                     dashing = true;
@@ -1299,9 +1300,6 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
                 });
                 camera.position.set(x * 0.62, 3.85, 7.1);
                 camera.lookAt(x * 0.42, 1.75, -9.5);
-                if (!photos) {
-                    photograph();
-                }
                 stage.renderer.render(scene, camera);
                 stage.vignette(ctx, view, 0.1);
 
@@ -1324,64 +1322,62 @@ export function caravan(stage, { heart, tone, texts = {}, from = () => 1, reache
                 ctx.font = `800 12px ${FONT}`;
                 ctx.fillStyle = '#fff';
                 ctx.fillText(`${load} / ${place.need}`, view.w / 2, bar.y + bar.h / 2 + 1);
-                if (level > 0) {
-                    // what this place asks for, and what it does not
-                    const signs = place.wrong ? [...place.goods, place.wrong] : place.goods;
-                    signs.forEach((model, i) => {
-                        const r = 21;
-                        const cx = view.w / 2 + ((signs.length - 1) / 2 - i) * 54;
-                        const cy = bar.y + bar.h + 14 + r;
-                        const leave = model === place.wrong;
-                        const done = place.each ? (box[model] ?? 0) / place.each : 1;
-                        ctx.save();
-                        ctx.beginPath();
-                        ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                        ctx.clip();
-                        ctx.drawImage(photos[model], cx - r, cy - r, r * 2, r * 2);
-                        ctx.restore();
-                        ctx.lineWidth = 3;
-                        if (done < 1) {
-                            ctx.strokeStyle = 'rgba(60, 32, 10, .55)';
-                            ctx.beginPath();
-                            ctx.arc(cx, cy, r, 0, Math.PI * 2);
-                            ctx.stroke();
-                        }
-                        ctx.strokeStyle = leave ? '#d8322c' : '#2f9e55';
+                // the order: every product with its photograph, how many are still wanted, and a tick on what is complete
+                const gap = Math.min(66, (view.w - 24) / place.goods.length);
+                const r = Math.min(26, gap / 2 - 5);
+                place.goods.forEach((model, i) => {
+                    const cx = view.w / 2 + ((place.goods.length - 1) / 2 - i) * gap;
+                    const cy = bar.y + bar.h + 14 + r;
+                    const wants = place.each ?? place.need;
+                    const has = place.each ? (box[model] ?? 0) : load;
+                    const done = Math.min(1, has / wants);
+                    badge(ctx, model, cx, cy, r);
+                    ctx.lineWidth = 4;
+                    ctx.strokeStyle = 'rgba(60, 32, 10, .55)';
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                    ctx.stroke();
+                    if (done > 0) {
+                        ctx.strokeStyle = '#2f9e55';
                         ctx.beginPath();
                         ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * done);
-                        if (leave) {
-                            ctx.moveTo(cx - r * 0.7, cy - r * 0.7);
-                            ctx.lineTo(cx + r * 0.7, cy + r * 0.7);
-                        }
-                        if (done > 0) {
-                            ctx.stroke();
-                        }
-                        if (place.each && done >= 1) {
-                            // in the box
-                            ctx.fillStyle = '#2f9e55';
-                            ctx.beginPath();
-                            ctx.arc(cx + r * 0.72, cy + r * 0.72, 9, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.strokeStyle = '#fff';
-                            ctx.lineWidth = 2.5;
-                            ctx.beginPath();
-                            ctx.moveTo(cx + r * 0.72 - 4, cy + r * 0.72);
-                            ctx.lineTo(cx + r * 0.72 - 1, cy + r * 0.72 + 3.5);
-                            ctx.lineTo(cx + r * 0.72 + 4.5, cy + r * 0.72 - 3.5);
-                            ctx.stroke();
-                        }
-                    });
-                }
+                        ctx.stroke();
+                    }
+                    ctx.fillStyle = done >= 1 ? '#2f9e55' : 'rgba(60, 32, 10, .9)';
+                    ctx.beginPath();
+                    ctx.roundRect(cx - 17, cy + r - 7, 34, 17, 8.5);
+                    ctx.fill();
+                    ctx.fillStyle = '#fff';
+                    ctx.font = `900 12px ${FONT}`;
+                    ctx.fillText(done >= 1 ? '✓' : `${has}/${wants}`, cx, cy + r + 2);
+                });
                 if (banner.life > 0 && banner.text) {
                     ctx.globalAlpha = Math.min(1, banner.life * 3);
-                    const y = view.h * 0.22;
+                    const y = view.h * (banner.order ? 0.27 : 0.22);
                     ctx.font = `900 26px ${FONT}`;
-                    const w = Math.min(view.w - 32, ctx.measureText(banner.text).width + 48);
+                    const shown2d = banner.order?.goods ?? [];
+                    // more than three go on two rows, so that every name has its place
+                    const perRow = shown2d.length > 3 ? 3 : Math.max(1, shown2d.length);
+                    const rows = Math.ceil(shown2d.length / perRow);
+                    const step = Math.min(112, (view.w - 48) / perRow);
+                    const size = shown2d.length === 1 ? 62 : Math.min(rows > 1 ? 34 : 42, step / 2 - 3);
+                    const extra = shown2d.length ? rows * (size * 2 + 26) + 4 : 0;
+                    const w = Math.min(view.w - 24, Math.max(banner.order ? 300 : 0, ctx.measureText(banner.text).width + 48, shown2d.length ? perRow * step + 24 : 0));
                     const h = banner.small ? 78 : 54;
                     ctx.fillStyle = 'rgba(74, 38, 12, .9)';
                     ctx.beginPath();
-                    ctx.roundRect(view.w / 2 - w / 2, y - h / 2, w, h, 16);
+                    ctx.roundRect(view.w / 2 - w / 2, y - h / 2, w, h + extra, 16);
                     ctx.fill();
+                    shown2d.forEach((model, i) => {
+                        const line = Math.floor(i / perRow);
+                        const inLine = Math.min(perRow, shown2d.length - line * perRow);
+                        const cx = view.w / 2 + ((inLine - 1) / 2 - (i % perRow)) * step;
+                        const cy = y + h / 2 + size - 4 + line * (size * 2 + 26);
+                        badge(ctx, model, cx, cy, size);
+                        ctx.fillStyle = '#fff3d6';
+                        const many = banner.order.each ?? banner.order.need;
+                        write(ctx, (many ? `${many} × ` : '') + (texts.goods?.[model] ?? ''), cx, cy + size + 13, step - 6, shown2d.length > 1 ? 12 : 15, 800);
+                    });
                     ctx.fillStyle = '#fff3d6';
                     write(ctx, banner.text, view.w / 2, y + (banner.small ? 12 : 1), w - 28, 26, 900);
                     if (banner.small) {

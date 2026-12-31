@@ -206,6 +206,9 @@ final class Settings
         'game_every_days' => '7',     // 1 | 7 | 30
         'game_voucher_days' => '14',
         'game_top_prize' => '',
+        // the prize of whoever completes every level of the game (a game with levels), and the shop's own website
+        'game_finish_prize_id' => '',
+        'game_site_url' => '',
         // «اعزم صاحبك»: the gift for a friend's first online order and for the guest who invited (App\Services\Marketing\Referrals)
         'referral_enabled' => '0',
         'referral_type' => 'percent', // percent | amount

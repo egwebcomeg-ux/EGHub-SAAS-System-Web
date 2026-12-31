@@ -40,6 +40,8 @@ class GameController extends Controller
             'dayPrize' => $dayPrize,
             'dayLeader' => $dayPrize ? Games::leader('day') : null,
             'weekPrize' => $try !== null ? null : Games::periodPrize('week'),
+            'finishPrize' => $try !== null ? null : Games::finishPrize(),
+            'site' => Games::siteUrl(),
             'config' => [
                 'game' => $kind,
                 'try' => $try !== null,
@@ -50,6 +52,7 @@ class GameController extends Controller
                 'logo' => $settings['logo'] ? '/storage/'.$settings['logo'] : null,
                 'startUrl' => route('menu.play.start'),
                 'finishUrl' => route('menu.play.finish', '__TOKEN__'),
+                'completeUrl' => route('menu.play.complete', '__TOKEN__'),
             ],
         ]);
     }
@@ -82,10 +85,19 @@ class GameController extends Controller
     public function finish(Request $request, string $token): JsonResponse
     {
         abort_unless(Games::allowed(), 404);
-        $data = $request->validate(['score' => 'required|integer|min:0|max:100000000']);
+        $data = $request->validate(['score' => 'required|integer|min:0|max:100000000', 'after' => ['nullable', 'string', 'regex:/^'.Games::TOKEN_PATTERN.'$/']]);
         $play = GamePlay::query()->where('token', $token)->firstOrFail();
 
-        return response()->json(Games::finish($play, (int) $data['score']) + ['board' => $this->board()], 200, AccountController::HEADERS);
+        return response()->json(Games::finish($play, (int) $data['score'], $data['after'] ?? null) + ['board' => $this->board()], 200, AccountController::HEADERS);
+    }
+
+    /** The guest completed every level: the prize of that, or null. */
+    public function complete(string $token): JsonResponse
+    {
+        abort_unless(Games::allowed(), 404);
+        $play = GamePlay::query()->where('token', $token)->firstOrFail();
+
+        return response()->json(['prize' => Games::complete($play)], 200, AccountController::HEADERS);
     }
 
     /** @return list<array{name: string, score: int}> */
