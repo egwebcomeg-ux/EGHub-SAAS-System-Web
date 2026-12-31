@@ -27,7 +27,7 @@
             'patty' => __('Patty'), 'cheese' => __('Cheese'), 'lettuce' => __('Lettuce'), 'tomato' => __('Tomato'), 'onion' => __('Onion'), 'sauce' => __('Sauce'),
             'burger' => __('Classic burger'), 'cheeseburger' => __('Classic cheeseburger'),
         ],
-        'caravan' => ['level' => __('Level :n'), 'farm' => __('The palm farm'), 'crate' => __('A crate is full!'), 'double' => __('Golden date: double points!'), 'water' => __('A drink of water!')],
+        'caravan' => ['level' => __('Level :n'), 'farm' => __('The palm farm'), 'oasis' => __('The oasis: Medjool only!'), 'wrong' => __('Not a Medjool!'), 'dunes' => __('The dunes: dates stuffed with nuts'), 'road' => __('The caravan road: honey and nuts'), 'market' => __('The valley market: fill the gift box'), 'box' => __('The gift box is complete!'), 'double' => __('Golden date: double points!'), 'water' => __('A drink of water!')],
         'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp

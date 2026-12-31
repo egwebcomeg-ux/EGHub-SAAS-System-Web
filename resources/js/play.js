@@ -41,6 +41,8 @@ function start(root) {
             try { localStorage.setItem(key, value); } catch { /* private mode: the game still works */ }
         },
     };
+    /** The level the last round reached on this phone, for each shop its own (all shops share one address). */
+    const LEVEL_KEY = `play_level:${cfg.game}:${location.pathname}`;
     let guest = null;
     let busy = false;
     // the 3D scenes are a file of their own, fetched after the page (the flat games below cover a failure)
@@ -396,6 +398,9 @@ function start(root) {
                     game = scenes.round(cfg.game, api, {
                         canvas, colors, logo, sprite, brand: cfg.brand || '', cafe: cfg.cafe, food: FOOD, gold: GOLD, heart: HEART, bad: BAD,
                         cold: T.cold, tone: (...tune) => audio.tone(...tune), texts: T[cfg.game],
+                        // a try may start at any level of the game: ?level=2
+                        from: () => (cfg.try ? Number(new URLSearchParams(location.search).get('level')) : Number(store.get(LEVEL_KEY))) || 1,
+                        reached: (level) => cfg.try || store.set(LEVEL_KEY, level),
                     });
                 } catch (error) {
                     // no WebGL on this phone, or the scene could not be built: the flat game
@@ -494,7 +499,10 @@ function start(root) {
                     } else {
                         ctx.font = '900 22px Cairo, sans-serif';
                         ctx.fillStyle = f.color;
+                        // words in Arabic end on their left («شربة ميّة!»), «+3» does not
+                        ctx.direction = /[\u0600-\u06ff]/.test(f.text) ? 'rtl' : 'ltr';
                         ctx.fillText(f.text, f.x, f.y);
+                        ctx.direction = 'ltr';
                     }
                     ctx.globalAlpha = 1;
                 }
