@@ -35,13 +35,14 @@ final class Games
         'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
         'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
         'grill' => ['seconds' => 45, 'stars' => [80, 160, 240], 'rate' => 18],
+        'caravan' => ['seconds' => 45, 'stars' => [70, 120, 170], 'rate' => 14],
     ];
 
     /**
      * Games made for particular restaurants: game => the config key that lists the restaurants (their ids) it is
      * offered to. Everyone else neither sees it nor can pick or open it.
      */
-    public const PRIVATE = ['grill' => 'services.games.grill_tenants'];
+    public const PRIVATE = ['grill' => 'services.games.grill_tenants', 'caravan' => 'services.games.caravan_tenants'];
 
     /**
      * What a guest can be given to collect in a game, each by the sign the game knows it by (the 3D scenes have a model
@@ -76,7 +77,25 @@ final class Games
 
     public static function allowed(): bool
     {
+        return self::inPlan() || self::gifted();
+    }
+
+    /** The restaurant's plan has the games. */
+    public static function inPlan(): bool
+    {
         return Entitlements::current()->allows('customers') && Entitlements::current()->allows('loyalty_stamps');
+    }
+
+    /** A game was made for this restaurant and given to it whatever its plan is: that game alone, nothing else of the plan. */
+    public static function gifted(): bool
+    {
+        return self::madeFor('caravan');
+    }
+
+    /** This restaurant is on the list of the ones a private game was made for. */
+    private static function madeFor(string $kind): bool
+    {
+        return tenant() !== null && in_array((string) tenant()->getTenantKey(), (array) config(self::PRIVATE[$kind]), true);
     }
 
     /** Turned on by the restaurant, in its plan: the menu shows the game's link. */
@@ -95,7 +114,11 @@ final class Games
     {
         $kind = Settings::get('game_kind');
 
-        return self::offers((string) $kind) ? $kind : 'invade';
+        if (self::offers((string) $kind)) {
+            return $kind;
+        }
+
+        return self::offers('invade') ? 'invade' : 'caravan';
     }
 
     public static function everyDays(): int
@@ -113,7 +136,7 @@ final class Games
     /** @return array<string,string> game => its name */
     public static function names(): array
     {
-        $names = ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order'), 'grill' => __('Burger shop')];
+        $names = ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order'), 'grill' => __('Burger shop'), 'caravan' => __('Valley caravan')];
 
         return array_filter($names, fn (string $kind) => self::offers($kind), ARRAY_FILTER_USE_KEY);
     }
@@ -124,9 +147,12 @@ final class Games
         if (! isset(self::RULES[$kind])) {
             return false;
         }
-        $list = self::PRIVATE[$kind] ?? null;
+        if (isset(self::PRIVATE[$kind])) {
+            return self::madeFor($kind);
+        }
 
-        return $list === null || (tenant() !== null && in_array((string) tenant()->getTenantKey(), (array) config($list), true));
+        // given a game of its own outside its plan: that game only
+        return tenant() === null || self::inPlan() || ! self::gifted();
     }
 
     /** @return array<string,string> what can be collected => its name */

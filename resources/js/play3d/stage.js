@@ -174,7 +174,7 @@ export function createStage({ canvas: host, colors, logo, brand, cafe, sprite })
     };
 
     return {
-        renderer, accent, accentCss, onAccent, brand, cafe, sprite, size, drawLogo, branded, env, quality,
+        renderer, accent, accentCss, onAccent, brand, logo, cafe, sprite, size, drawLogo, branded, env, quality,
         /** Once a picture: times it, and after a slow second and a half gives up the costly parts for good. */
         frame() {
             const now = performance.now();

@@ -79,6 +79,8 @@ return [
     // «العب واكسب»: the restaurants (ids, comma separated) a game made for them is offered to (Games::PRIVATE)
     'games' => [
         'grill_tenants' => array_values(array_filter(array_map('trim', explode(',', (string) env('GAME_GRILL_TENANTS', ''))))),
+        // the dates caravan: these restaurants have it whatever their plan is
+        'caravan_tenants' => array_values(array_filter(array_map('trim', explode(',', (string) env('GAME_CARAVAN_TENANTS', ''))))),
     ],
 
     // EgHub's own Telegram bot and chat: alerts and the morning's sales pulse (App\Services\Notify\TeamTelegram)

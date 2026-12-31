@@ -29,7 +29,7 @@ class GameDemoController extends Controller
         $colour = strtoupper((string) $request->query('colour', ''));
         $colour = is_hex_color($colour) ? $colour : self::COLOURS[0];
         $kind = in_array($request->query('kind'), self::KINDS, true) ? (string) $request->query('kind') : self::KINDS[0];
-        $game = isset(Games::RULES[$request->query('game')]) ? (string) $request->query('game') : 'run';
+        $game = Games::offers((string) $request->query('game')) ? (string) $request->query('game') : 'run';
         [$r, $g, $b] = sscanf($colour, '#%02X%02X%02X');
 
         return view('landing.game-demo', [

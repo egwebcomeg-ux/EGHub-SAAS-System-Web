@@ -14,6 +14,7 @@ use App\Http\Middleware\IdentifyTenantBySubdomain;
 use App\Http\Middleware\InitializeTenancyFromUser;
 use App\Http\Middleware\LiteSpeedCacheHeaders;
 use App\Http\Middleware\RequireFeature;
+use App\Http\Middleware\RequireGame;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SubmitOnce;
 use App\Services\ErrorAlert;
@@ -55,6 +56,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.domain' => IdentifyTenantByDomain::class,
             'tenant.user' => InitializeTenancyFromUser::class,
             'feature' => RequireFeature::class,
+            'game' => RequireGame::class,
             'permission' => PermissionMiddleware::class,
             'admin.locale' => AdminLocale::class,
             'admin.access' => AdminAccess::class,

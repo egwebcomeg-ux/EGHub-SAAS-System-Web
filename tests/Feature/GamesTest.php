@@ -522,4 +522,26 @@ class GamesTest extends TenantTestCase
         $this->as($a, fn () => $own->update(['is_active' => false]));
         $this->get($this->pathUrl('cafe-a', 'play'))->assertOk()->assertDontSee('data-play-featured', false);
     }
+
+    public function test_a_game_given_to_a_restaurant_outside_its_plan_opens_that_game_and_nothing_else(): void
+    {
+        $dates = $this->restaurant('dates-shop', 'free');
+        $other = $this->restaurant('cafe-b', 'free');
+        config(['services.games.caravan_tenants' => ['dates-shop']]);
+
+        $this->assertSame(['caravan'], array_keys($this->as($dates, fn () => Games::names())));
+        $this->assertSame('caravan', $this->as($dates, fn () => Games::kind()));
+        $this->actingAs($this->owner($dates))->get($this->dashUrl('/game'))->assertOk()->assertSee('value="caravan"', false)->assertDontSee('value="invade"', false);
+        $this->actingAs($this->owner($dates))->get($this->dashUrl('/loyalty'))->assertForbidden();
+
+        $this->turnOn($dates, ['game_kind' => 'caravan']);
+        $this->prize($dates);
+        $this->get($this->pathUrl('dates-shop', 'play'))->assertOk()->assertViewHas('config', fn (array $config) => $config['game'] === 'caravan');
+
+        // another restaurant on the same plan: the page stays locked and the game is not offered
+        $this->actingAs($this->owner($other))->get($this->dashUrl('/game'))->assertForbidden();
+        $this->assertFalse($this->as($other, fn () => Games::offers('caravan')));
+        $this->assertFalse(Games::offers('caravan'));
+        $this->assertTrue(Games::offers('invade'));
+    }
 }

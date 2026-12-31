@@ -395,7 +395,7 @@ function start(root) {
                 try {
                     game = scenes.round(cfg.game, api, {
                         canvas, colors, logo, sprite, brand: cfg.brand || '', cafe: cfg.cafe, food: FOOD, gold: GOLD, heart: HEART, bad: BAD,
-                        cold: T.cold, tone: (...tune) => audio.tone(...tune),
+                        cold: T.cold, tone: (...tune) => audio.tone(...tune), texts: T[cfg.game],
                     });
                 } catch (error) {
                     // no WebGL on this phone, or the scene could not be built: the flat game
@@ -550,7 +550,11 @@ function start(root) {
     }
 
     // ───────────────────────────── the games ─────────────────────────────
+    /** What the flat road looks like: the street of the delivery runner, or the desert of the caravan. */
+    const STREET = { tall: ['🚗', '🚕', '🚌'], low: ['🚧', '🕳️'], beside: ['🌴', '🌳', '🏠', '🏪', '🌴'], food: FOOD, ground: 'rgba(255, 255, 255, .07)', road: '#2B303B', dash: 'rgba(255, 255, 255, .55)' };
+    const DESERT = { tall: ['🌵', '⛰️'], low: ['🪨', '🪵'], beside: ['🌴', '🌴', '🌵'], food: ['🌰'], ground: '#E0BC84', road: '#C4965A', dash: 'rgba(110, 68, 28, .4)', rider: '🐪' };
     const GAMES = {
+        caravan: (api) => GAMES.run(api, DESERT),
         grill: (api) => grillFlat(api, { tone: (...tune) => audio.tone(...tune), texts: T.grill, font: 'Cairo, sans-serif', brand: cfg.brand || '' }),
         /** Catch the order: a basket under what falls. Food 1–3 points, a star 5, the chili costs a heart. */
         catch({ ctx, view, state, colors, logo, draw, add, hurt, heal }) {
@@ -697,7 +701,7 @@ function start(root) {
          * Delivery run: a delivery runner on a three-lane road coming at the player. Swipe sideways to change lane,
          * up to jump a cone or a hole; a car has to be dodged. 2 points a second on the road, food 2, a star 5.
          */
-        run({ ctx, view, state, colors, logo, draw, add, hurt, heal }) {
+        run({ ctx, view, state, colors, logo, draw, add, hurt, heal }, look = STREET) {
             const things = [];
             const scenery = [];
             let lane = 1;
@@ -832,7 +836,7 @@ function start(root) {
                     heartIn -= dt;
                     if (sceneIn <= 0) {
                         sceneIn = 0.35 / v;
-                        scenery.push({ side: Math.random() < 0.5 ? -1 : 1, z: 0, char: pick(['🌴', '🌳', '🏠', '🏪', '🌴']) });
+                        scenery.push({ side: Math.random() < 0.5 ? -1 : 1, z: 0, char: pick(look.beside) });
                     }
                     if (rowIn <= 0) {
                         rowIn = lerp(0.95, 0.56, state.level) / (1 + state.extra * 0.25);
@@ -843,13 +847,13 @@ function start(root) {
                         lanes.forEach((l, i) => {
                             if (i < blocked) {
                                 const roll = Math.random();
-                                things.push(roll < 0.4 ? { kind: 'car', char: pick(['🚗', '🚕', '🚌']), lane: l, z: 0 } : { kind: 'low', char: roll < 0.75 ? '🚧' : '🕳️', lane: l, z: 0 });
+                                things.push(roll < 0.4 ? { kind: 'car', char: pick(look.tall), lane: l, z: 0 } : { kind: 'low', char: look.low[roll < 0.75 ? 0 : 1], lane: l, z: 0 });
                             } else if (state.mode === 'score' && state.hearts < 3 && heartIn <= 0) {
                                 heartIn = 15;
                                 things.push({ kind: 'heart', char: HEART, lane: l, z: 0 });
                             } else if (Math.random() < 0.6) {
                                 const gold = Math.random() < 0.1;
-                                things.push({ kind: gold ? 'gold' : 'good', char: gold ? GOLD : pick(FOOD), points: gold ? 5 : 2, lane: l, z: 0 });
+                                things.push({ kind: gold ? 'gold' : 'good', char: gold ? GOLD : pick(look.food), points: gold ? 5 : 2, lane: l, z: 0 });
                             }
                         });
                     }
@@ -888,9 +892,9 @@ function start(root) {
                     const w = view.w;
                     const top = horizon();
                     // the sky is the page colour; the ground a shade lighter; the road dark
-                    ctx.fillStyle = 'rgba(255, 255, 255, .07)';
+                    ctx.fillStyle = look.ground;
                     ctx.fillRect(0, top, w, view.h - top);
-                    ctx.fillStyle = '#2B303B';
+                    ctx.fillStyle = look.road;
                     ctx.beginPath();
                     ctx.moveTo(w / 2 - roadHalf(0), top);
                     ctx.lineTo(w / 2 + roadHalf(0), top);
@@ -898,7 +902,7 @@ function start(root) {
                     ctx.lineTo(w / 2 - roadHalf(1.25), yAt(1.25));
                     ctx.fill();
                     // lane dashes running toward the player
-                    ctx.strokeStyle = 'rgba(255, 255, 255, .55)';
+                    ctx.strokeStyle = look.dash;
                     for (let z = road; z < 1.25; z += 0.25) {
                         const z2 = z + 0.1;
                         [-1, 1].forEach((side) => {
@@ -919,7 +923,7 @@ function start(root) {
                         ctx.ellipse(x, feet() + 4, size * 0.4 * (1 - up / (view.h * 0.3)), 8, 0, 0, Math.PI * 2);
                         ctx.fill();
                         if (safe <= 0 || Math.floor(safe * 12) % 2 === 0) {
-                            runner(x, feet() - up, size * 1.25, up > 0);
+                            look.rider ? draw(look.rider, x, feet() - up - size * 0.5, size * 1.3) : runner(x, feet() - up, size * 1.25, up > 0);
                         }
                     };
                     let drawn = false;

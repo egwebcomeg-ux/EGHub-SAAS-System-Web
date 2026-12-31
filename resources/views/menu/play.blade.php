@@ -9,6 +9,7 @@
         'run' => __('Swipe left and right to change lane, up to jump and down to slide under the gate. Collect the orders and deliver to the customers.'),
         'catch' => __('Drag left and right to catch what falls. Stay away from the chili: it costs a heart.'),
         'grill' => __('Read the ticket: put a patty on the grill and take it off in the green, then tap the toppings in the ticket’s order. Do not keep the customer waiting.'),
+        'caravan' => __('Swipe left and right to steer the camel, and up to jump the rocks and the sand. Fill the crate with dates, and hold ⚡ to run.'),
     ][$kind];
     $every = \App\Services\Marketing\Games::everyLabel();
     $texts = [
@@ -25,7 +26,9 @@
             'missions' => ['perfect' => __(':n patties just right in a row'), 'clean' => __(':n orders in a row without a mistake'), 'happy' => __(':n orders while the customer is happy'), 'cheese' => __(':n cheeseburgers'), 'double' => __('A double order')],
             'patty' => __('Patty'), 'cheese' => __('Cheese'), 'lettuce' => __('Lettuce'), 'tomato' => __('Tomato'), 'onion' => __('Onion'), 'sauce' => __('Sauce'),
             'burger' => __('Classic burger'), 'cheeseburger' => __('Classic cheeseburger'),
-        ], 'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
+        ],
+        'caravan' => ['level' => __('Level :n'), 'farm' => __('The palm farm'), 'crate' => __('A crate is full!'), 'double' => __('Golden date: double points!'), 'water' => __('A drink of water!')],
+        'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp
 
@@ -69,7 +72,7 @@
     {{-- the start --}}
     <div class="space-y-4" data-play-intro>
         <section class="card space-y-2 text-center">
-            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺', 'grill' => '🍔'][$kind] }}</p>
+            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺', 'grill' => '🍔', 'caravan' => '🐪'][$kind] }}</p>
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>

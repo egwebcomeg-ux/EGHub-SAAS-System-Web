@@ -13,13 +13,16 @@
         'run' => __('A delivery runner on a street like ours: dodge the cars, jump the cones and the manholes, slide under the gate and deliver to the customers. 40 seconds.'),
         'catch' => __('A chef holds a box in your colour to catch the food that falls, and stays away from the chili. 30 seconds.'),
         'grill' => __('A burger station in black and red: grill the patty just right and build the burger the ticket asks for before the customer runs out of patience. 45 seconds.'),
+        'caravan' => __('A camel carries crates with your logo across the desert: collect the dates, jump the rocks and the sand, and drink on the way. 45 seconds.'),
     ];
-    $icons = ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺', 'grill' => '🍔'];
+    $icons = ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺', 'grill' => '🍔', 'caravan' => '🐪'];
     $weights = (int) $prizes->where('is_active', true)->sum('weight');
 @endphp
 <x-dash.page-header :title="__('Play & win')" :help="__('A short game on your own link, in your name and colours. A guest leaves a name and a mobile, plays, and wins a voucher for the next order. You choose the game and the prizes.')">
     <x-slot:actions>
-        <a href="{{ route('dash.coupons') }}" class="btn-ghost">{{ __('Coupons & vouchers') }}</a>
+        @if (\App\Services\Marketing\Games::inPlan())
+            <a href="{{ route('dash.coupons') }}" class="btn-ghost">{{ __('Coupons & vouchers') }}</a>
+        @endif
         @if ($settings['game_enabled'] === '1')<a href="{{ $url }}" target="_blank" rel="noopener" class="btn-primary">{{ __('Open the game') }}</a>@endif
     </x-slot:actions>
 </x-dash.page-header>
