@@ -8,16 +8,23 @@
         'invade' => __('Drag left and right: the ship fires by itself. Shoot the chickens, collect what they drop and stay away from the eggs.'),
         'run' => __('Swipe left and right to change lane, up to jump and down to slide under the gate. Collect the orders and deliver to the customers.'),
         'catch' => __('Drag left and right to catch what falls. Stay away from the chili: it costs a heart.'),
+        'grill' => __('Read the ticket: put a patty on the grill and take it off in the green, then tap the toppings in the ticket’s order. Do not keep the customer waiting.'),
     ][$kind];
     $every = \App\Services\Marketing\Games::everyLabel();
     $texts = [
         'go' => __('Go!'), 'score' => __('Points'), 'best' => __('Your best'),
         'prizeRound' => __('Prize round'), 'scoreRound' => __('Playing for the board'),
         'sending' => __('One moment…'), 'failed' => __('Could not reach the restaurant. Check your connection and try again.'),
-        'won' => __('You won'), 'luck' => __('Better luck next time'), 'code' => __('Your code'), 'until' => __('Good until :date', ['date' => '__D__']),
+        'won' => __('You won'), 'how' => __('Type the code when you order from the menu, or show it to the cashier. It works with your mobile number only.'),
+        'shop' => __('You collect it in the shop: show this code at the counter with your mobile number. It is not used on an order.'), 'luck' => __('Better luck next time'), 'code' => __('Your code'), 'until' => __('Good until :date', ['date' => '__D__']),
         'scoreOnly' => __('Your score is on this week’s board.'), 'next' => __('Your next prize round: :date', ['date' => '__D__']),
         'rank' => __('You are number :rank this week', ['rank' => '__R__']), 'copied' => __('Copied'),
-        'tried' => __('This was a try: nothing was recorded.'), 'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
+        'tried' => __('This was a try: nothing was recorded.'),
+        'grill' => [
+            'raw' => __('Raw!'), 'burnt' => __('Burnt!'), 'late' => __('Too late!'), 'wrong' => __('Not that one!'),
+            'patty' => __('Patty'), 'cheese' => __('Cheese'), 'lettuce' => __('Lettuce'), 'tomato' => __('Tomato'), 'onion' => __('Onion'), 'sauce' => __('Sauce'),
+            'burger' => __('Classic burger'), 'cheeseburger' => __('Classic cheeseburger'),
+        ], 'playOn' => __('Prize round done 🎁 Keep playing!'), 'more' => __('You played on and made :points more points for the board.', ['points' => '__N__']), 'combo' => __('Combo'), 'cold' => __('Cold!'), 'ouch' => __('Ouch!'),
     ];
 @endphp
 
@@ -61,7 +68,7 @@
     {{-- the start --}}
     <div class="space-y-4" data-play-intro>
         <section class="card space-y-2 text-center">
-            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺'][$kind] }}</p>
+            <p class="text-5xl" aria-hidden="true">{{ ['invade' => '🐔', 'run' => '🏃', 'catch' => '🧺', 'grill' => '🍔'][$kind] }}</p>
             <h2 class="text-2xl font-black">{{ $gameName }}</h2>
             <p class="text-sm m-muted">{{ $how }}</p>
         </section>
@@ -79,6 +86,7 @@
                     @foreach ($prizes as $prize)
                         <li class="flex items-center gap-3 py-2.5">
                             <span class="min-w-0 flex-1 font-bold">{{ $prize->displayLabel() }}
+                                @if ($prize->shop_only)<span class="block text-xs font-semibold m-muted">{{ __('Collected in the shop.') }}</span>@endif
                                 @if (\App\Http\Controllers\Menu\GameController::condition($prize) !== '')<span class="block text-xs font-semibold m-muted">{{ \App\Http\Controllers\Menu\GameController::condition($prize) }}</span>@endif
                             </span>
                             @if ($prize->min_stars > 0)<span class="shrink-0 text-sm" title="{{ trans_choice('{1} from one star|[2,*] from :count stars', $prize->min_stars, ['count' => $prize->min_stars]) }}" aria-label="{{ trans_choice('{1} from one star|[2,*] from :count stars', $prize->min_stars, ['count' => $prize->min_stars]) }}">{{ str_repeat('⭐', $prize->min_stars) }}</span>@endif
@@ -86,12 +94,23 @@
                     @endforeach
                 </ul>
                 <p class="mt-2 text-xs m-muted">{{ __('One prize round :every for each mobile number. The better you play in its :seconds seconds, the better the prizes you can get. When they are up you play on for the board.', ['every' => $every, 'seconds' => $config['seconds']]) }}</p>
+                @if ($dayPrize)
+                    <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-day>🥇 {{ __('Highest score of the day wins: :prize', ['prize' => $dayPrize->displayLabel()]) }}
+                        @if ($dayPrize->shop_only)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
+                        @if ($dayLeader)<span class="block text-xs font-semibold opacity-90" data-play-day-leader>{{ __('In the lead today: :name with :score', ['name' => $dayLeader['name'], 'score' => $dayLeader['score']]) }}</span>@endif
+                        <span class="block text-xs font-semibold opacity-90">{{ __('A new winner every day: one daily prize for each mobile in :days days.', ['days' => \App\Services\Marketing\Games::DAY_WINNER_REST]) }}</span>
+                    </p>
+                @endif
                 @if ($monthPrize)
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-month>🏅 {{ __('Highest score of the month wins: :prize', ['prize' => $monthPrize->displayLabel()]) }}
                         @if ($monthLeader)<span class="block text-xs font-semibold opacity-90">{{ __('In the lead: :name with :score', ['name' => $monthLeader['name'], 'score' => $monthLeader['score']]) }}</span>@endif
                     </p>
                 @endif
-                @if ($settings['game_top_prize'] !== '')
+                @if ($weekPrize)
+                    <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-week>🏆 {{ __('First of the week: :prize', ['prize' => $weekPrize->displayLabel()]) }}
+                        @if ($weekPrize->shop_only)<span class="block text-xs font-semibold opacity-90">{{ __('Collected in the shop.') }}</span>@endif
+                    </p>
+                @elseif ($settings['game_top_prize'] !== '')
                     <p class="m-primary mt-3 rounded-2xl px-3 py-2 text-center text-sm font-extrabold" data-play-top>🏆 {{ __('First of the week: :prize', ['prize' => $settings['game_top_prize']]) }}</p>
                 @endif
             </section>
@@ -135,7 +154,7 @@
             <div data-play-code-box hidden>
                 <button type="button" class="m-surface-2 m-border mx-auto block rounded-2xl border-2 border-dashed px-5 py-3 text-2xl font-black tracking-widest" dir="ltr" data-play-code></button>
                 <p class="mt-2 text-xs m-muted" data-play-until></p>
-                <p class="mt-1 text-xs m-muted">{{ __('Type the code when you order from the menu, or show it to the cashier. It works with your mobile number only.') }}</p>
+                <p class="mt-1 text-xs m-muted" data-play-how>{{ __('Type the code when you order from the menu, or show it to the cashier. It works with your mobile number only.') }}</p>
                 <a class="btn-primary mt-3 min-h-12 w-full" data-play-use>{{ __('Use it now') }}</a>
             </div>
         </section>

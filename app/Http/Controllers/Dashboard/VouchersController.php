@@ -7,12 +7,14 @@ use App\Models\Coupon;
 use App\Models\Customer;
 use App\Models\User;
 use App\Services\Audit;
+use App\Services\Marketing\Games;
 use App\Services\Qr;
 use App\Services\Settings;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -165,6 +167,44 @@ class VouchersController extends Controller
 
         return redirect()->route('dash.loyalty.desk', ['q' => $customer->phone])
             ->with('ok', __('Voucher :code given: :value.', ['code' => $voucher->code, 'value' => $voucher->headline()]));
+    }
+
+    /**
+     * A prize that is handed over in the shop only (coupons.shop_only, «العب واكسب»): the staff type the code the
+     * guest shows and the guest's mobile, and the voucher is used up, once, with what to give on the screen. A code
+     * of another restaurant is a code that does not exist here.
+     */
+    public function handOver(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['code' => 'required|string|max:30', 'phone' => 'required|string|max:20'], [], ['code' => __('Voucher code'), 'phone' => __('Guest mobile')]);
+        $refuse = fn (string $field, string $message): RedirectResponse => back()->withInput()->withErrors([$field => $message]);
+
+        $voucher = Coupon::query()->where('code', Coupon::normalize($data['code']))->where('shop_only', true)->first();
+        if (! $voucher) {
+            return $refuse('code', __('No prize handed over in the shop has this code.'));
+        }
+        if ($voucher->max_uses !== null && $voucher->uses >= $voucher->max_uses) {
+            return $refuse('code', __('This prize was already handed over.'));
+        }
+        if ($voucher->expires_at && $voucher->expires_at->isPast()) {
+            return $refuse('code', __('This prize expired on :date.', ['date' => local_time($voucher->expires_at, 'Y/m/d')]));
+        }
+        if (! $voucher->is_active) {
+            return $refuse('code', __('This voucher is paused.'));
+        }
+        $phone = normalize_phone($data['phone']);
+        $holder = $phone ? Customer::findByAnyPhone($phone)?->id : null;
+        if ($holder === null || (int) $holder !== (int) $voucher->customer_id) {
+            return $refuse('phone', __('This mobile is not the one the prize is kept on.'));
+        }
+        // counted only while it is still unused: two clicks at once hand it over once
+        if (Coupon::query()->whereKey($voucher->id)->where('shop_only', true)->usable()->increment('uses') !== 1) {
+            return $refuse('code', __('This prize was already handed over.'));
+        }
+        $prize = Str::after((string) $voucher->note, Games::NOTE.': ') ?: $voucher->headline();
+        Audit::record('voucher.handed_over', $voucher->code, ['customer' => $voucher->customer_id, 'prize' => $prize]);
+
+        return back()->with('ok', __('Hand over: :prize. Voucher :code is now used up.', ['prize' => $prize, 'code' => $voucher->code]));
     }
 
     /** @return array<string, mixed> the quick "give a voucher" form (counter desk, coupons page) */

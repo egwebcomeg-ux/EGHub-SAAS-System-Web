@@ -24,6 +24,7 @@ class GameController extends Controller
         abort_unless($try !== null || Games::on(), 404);
         $settings = Settings::all();
         $kind = $try ?? Games::kind();
+        $dayPrize = $try !== null ? null : Games::periodPrize('day');
 
         return view('menu.play', [
             'settings' => $settings,
@@ -35,6 +36,9 @@ class GameController extends Controller
             'board' => $try !== null ? collect() : Games::board(),
             'monthPrize' => $try !== null ? null : Games::monthPrize(),
             'monthLeader' => $try !== null ? null : Games::monthLeader(),
+            'dayPrize' => $dayPrize,
+            'dayLeader' => $dayPrize ? Games::leader('day') : null,
+            'weekPrize' => $try !== null ? null : Games::periodPrize('week'),
             'config' => [
                 'game' => $kind,
                 'try' => $try !== null,

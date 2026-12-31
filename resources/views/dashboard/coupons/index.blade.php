@@ -92,6 +92,27 @@
         </details>
     @endif
 
+    @if ($handsOver)
+        {{-- a game prize handed over in the shop only: the code the guest shows and their mobile, used up once --}}
+        <details class="card" @if ($openForm === 'handover') open @endif data-handover-form>
+            <summary class="section-title cursor-pointer">🏪 {{ __('Hand over a prize in the shop') }}</summary>
+            <form method="post" action="{{ route('dash.vouchers.handover') }}" class="mt-3 space-y-3">
+                @csrf
+                <input type="hidden" name="_form" value="handover">
+                <div class="grid gap-3 sm:grid-cols-2">
+                    <label class="block"><span class="field-label">{{ __('Voucher code') }}</span>
+                        <input class="field uppercase" name="code" maxlength="30" required value="{{ $openForm === 'handover' ? old('code') : '' }}" placeholder="{{ $prefix }}-7KQ2" dir="ltr" autocomplete="off">
+                        @if ($openForm === 'handover') @error('code')<span class="field-error">{{ $message }}</span>@enderror @endif</label>
+                    <label class="block"><span class="field-label">{{ __('Guest mobile') }}</span>
+                        <input class="field" name="phone" maxlength="20" required value="{{ $openForm === 'handover' ? old('phone') : '' }}" placeholder="01xxxxxxxxx" dir="ltr" inputmode="tel">
+                        @if ($openForm === 'handover') @error('phone')<span class="field-error">{{ $message }}</span>@enderror @endif</label>
+                </div>
+                <p class="text-xs text-navy-500">{{ __('For game prizes marked “handed over in the shop only”. The code works once, with the mobile the guest played with; the page then says what to give.') }}</p>
+                <button class="btn-primary">{{ __('Hand it over') }}</button>
+            </form>
+        </details>
+    @endif
+
     @if ($managesVouchers)
         <details class="card" @if ($openForm === 'batch') open @endif data-batch-form>
             <summary class="section-title cursor-pointer">▦ {{ __('Generate a batch to print') }}</summary>
@@ -196,7 +217,7 @@
                     @if ($c->campaigns->isNotEmpty())<div class="text-xs text-navy-500">📣 {{ $c->campaigns->pluck('name')->take(2)->implode('، ') }}</div>@endif
                     @if ($c->note)<div class="text-xs text-navy-500">{{ $c->note }}</div>@endif
                 </td>
-                <td><span class="badge bg-white ring-1 {{ $kindStyles[$cKind] }}">{{ \App\Models\Coupon::kindLabel($cKind) }}</span>@if ($c->source === 'automation')<div class="mt-1 text-xs text-navy-500">{{ __('Automation') }}</div>@endif</td>
+                <td><span class="badge bg-white ring-1 {{ $kindStyles[$cKind] }}">{{ \App\Models\Coupon::kindLabel($cKind) }}</span>@if ($c->source === 'automation')<div class="mt-1 text-xs text-navy-500">{{ __('Automation') }}</div>@endif @if ($c->shop_only)<div class="mt-1 text-xs font-semibold text-amber-800">🏪 {{ __('in the shop') }}</div>@endif</td>
                 <td>
                     <div class="font-semibold">{{ $c->headline() }}</div>
                     <div class="text-xs text-navy-500">{{ $c->conditions() }}</div>

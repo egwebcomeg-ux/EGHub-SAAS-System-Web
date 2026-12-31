@@ -103,10 +103,10 @@ Artisan::command('eghub:loyalty-expire', function (LoyaltyService $loyalty, Pack
 Artisan::command('eghub:game-champions', function () use ($forEachTenant) {
     $n = 0;
     $failed = $forEachTenant('eghub:game-champions', Tenant::query()->where('status', 'active')->orderBy('id')->get(), function () use (&$n) {
-        $n += Games::crown() ? 1 : 0;
+        $n += count(Games::crown());
     });
     $this->info("champions crowned: $n · failed restaurants: $failed");
-})->purpose('Play & win: give last month\'s highest score the prize its restaurant put on it (once a month a restaurant)');
+})->purpose('Play & win: give the highest score of yesterday, of last week and of last month the prize its restaurant put on each (once each)');
 
 Artisan::command('eghub:campaigns', function (Campaigns $campaigns) {
     $this->info('campaigns started: '.$campaigns->startDue());

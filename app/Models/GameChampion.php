@@ -5,7 +5,10 @@ namespace App\Models;
 use App\Models\Concerns\TenantModel;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** The guest with the highest score of a month on the restaurant's game, and what they won for it (Games::crown). */
+/**
+ * The guest with the highest score of a day, a week or a month (period, period_key) on the restaurant's game, and
+ * what they won for it (Games::crown).
+ */
 class GameChampion extends TenantModel
 {
     protected function casts(): array

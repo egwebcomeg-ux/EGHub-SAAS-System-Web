@@ -76,6 +76,11 @@ return [
     // «استيراد أماكن» from Google Maps (App\Services\Crm\GooglePlacesSearch). Google bills each request; the monthly
     // limit stays inside its free 1,000 requests a month for searches that read the phone number. The website of a
     // place imported earlier is a Place Details request, billed and limited on its own (details_monthly_limit).
+    // «العب واكسب»: the restaurants (ids, comma separated) a game made for them is offered to (Games::PRIVATE)
+    'games' => [
+        'grill_tenants' => array_values(array_filter(array_map('trim', explode(',', (string) env('GAME_GRILL_TENANTS', ''))))),
+    ],
+
     // EgHub's own Telegram bot and chat: alerts and the morning's sales pulse (App\Services\Notify\TeamTelegram)
     'telegram' => [
         'token' => env('TELEGRAM_BOT_TOKEN'),

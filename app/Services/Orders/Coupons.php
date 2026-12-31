@@ -31,6 +31,10 @@ final class Coupons
         if (! $coupon || ! $coupon->is_active || ($coupon->expires_at && $coupon->expires_at->isPast())) {
             throw new OrderException(__('This coupon code is not valid.'));
         }
+        // a prize handed over in the shop (Dashboard\VouchersController::handOver) is never spent on an order
+        if ($coupon->shop_only) {
+            throw new OrderException(__('This prize is collected in the shop, not used on an order: show the code at the counter.'));
+        }
         if ($coupon->starts_at && $coupon->starts_at->isFuture()) {
             throw new OrderException(__('This coupon starts on :date.', ['date' => local_time($coupon->starts_at, 'Y/m/d')]));
         }

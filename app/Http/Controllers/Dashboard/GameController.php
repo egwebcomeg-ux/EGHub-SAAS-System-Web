@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Dashboard;
 
 use App\Http\Controllers\Controller;
 use App\Models\Coupon;
-use App\Models\GameChampion;
 use App\Models\GamePlay;
 use App\Models\GamePrize;
 use App\Models\MenuItem;
@@ -26,7 +25,7 @@ class GameController extends Controller
 {
     public function index(): View
     {
-        // last month's champion is crowned every night; the owner who looks first does not wait for the night
+        // the winners of yesterday, last week and last month are crowned every night; the owner who looks first does not wait for it
         Games::crown();
         $settings = Settings::all();
         $week = Games::weekStart();
@@ -49,24 +48,30 @@ class GameController extends Controller
             ],
             'board' => Games::board(10),
             'lastBoard' => Games::board(3, 1),
-            'monthLeader' => Games::monthLeader(),
-            'champions' => GameChampion::query()->with('coupon')->orderByDesc('month')->limit(6)->get(),
+            'leaders' => ['day' => Games::leader('day'), 'month' => Games::leader('month')],
+            'champions' => Games::champions(),
             'recent' => GamePlay::query()->where('mode', 'prize')->whereNotNull('finished_at')->with('coupon')->latest('finished_at')->limit(15)->get(),
         ]);
     }
 
     public function settings(Request $request): RedirectResponse
     {
+        // a prize on the highest score of a day, a week or a month is one of the restaurant's own real prizes
+        $ownPrize = ['nullable', Rule::exists('game_prizes', 'id')->where('tenant_id', tenant()->getTenantKey())->whereNot('kind', 'none')];
         $data = $request->validate([
-            'game_kind' => ['required', Rule::in(array_keys(Games::RULES))],
+            'game_kind' => ['required', Rule::in(array_keys(Games::names()))],
             'game_every_days' => ['required', Rule::in(Games::EVERY_DAYS)],
             'game_voucher_days' => 'required|integer|min:1|max:365',
             'game_top_prize' => 'nullable|string|max:80',
             'game_month_days' => 'nullable|integer|min:1|max:365',
+            'game_week_days' => 'nullable|integer|min:1|max:365',
+            'game_day_days' => 'nullable|integer|min:1|max:365',
             'game_items' => 'nullable|array',
             'game_items.*' => ['string', Rule::in(array_keys(Games::ITEMS))],
-            'game_month_prize_id' => ['nullable', Rule::exists('game_prizes', 'id')->where('tenant_id', tenant()->getTenantKey())->whereNot('kind', 'none')],
-        ]);
+            'game_month_prize_id' => $ownPrize,
+            'game_week_prize_id' => $ownPrize,
+            'game_day_prize_id' => $ownPrize,
+        ], [], ['game_month_prize_id' => __('Prize'), 'game_week_prize_id' => __('Prize'), 'game_day_prize_id' => __('Prize')]);
         Settings::put([
             'game_enabled' => $request->boolean('game_enabled') ? '1' : '0',
             'game_kind' => $data['game_kind'],
@@ -75,6 +80,10 @@ class GameController extends Controller
             'game_top_prize' => (string) ($data['game_top_prize'] ?? ''),
             'game_month_prize_id' => (string) ($data['game_month_prize_id'] ?? ''),
             'game_month_days' => (string) ($data['game_month_days'] ?? 3),
+            'game_week_prize_id' => (string) ($data['game_week_prize_id'] ?? ''),
+            'game_week_days' => (string) ($data['game_week_days'] ?? 3),
+            'game_day_prize_id' => (string) ($data['game_day_prize_id'] ?? ''),
+            'game_day_days' => (string) ($data['game_day_days'] ?? 3),
             'game_items' => implode(',', $data['game_items'] ?? []),
         ]);
         Audit::record('game.settings', $data['game_kind'], ['enabled' => $request->boolean('game_enabled'), 'every_days' => (int) $data['game_every_days']]);
@@ -141,6 +150,7 @@ class GameController extends Controller
             'weight' => (int) $data['weight'], 'min_stars' => (int) $data['min_stars'],
             'stock' => $kind === 'none' || ($data['stock'] ?? null) === null ? null : (int) $data['stock'],
             'is_active' => $request->boolean('is_active', true),
+            'shop_only' => $kind !== 'none' && $request->boolean('shop_only'),
         ];
     }
 }

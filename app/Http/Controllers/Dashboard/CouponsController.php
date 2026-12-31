@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Coupon;
 use App\Models\Customer;
+use App\Models\GamePrize;
 use App\Models\MenuItem;
 use App\Models\User;
 use App\Services\Audit;
@@ -90,6 +91,8 @@ class CouponsController extends Controller
             'managesVouchers' => $vouchers,
             'managesCampaigns' => self::managesCampaignCoupons($user),
             'givesVouchers' => self::givesVouchers($user),
+            // prizes handed over in the shop (a game prize marked so): the hand-over box shows once there is one
+            'handsOver' => $vouchers && (GamePrize::query()->where('shop_only', true)->exists() || Coupon::query()->where('shop_only', true)->exists()),
             'batches' => $vouchers ? Coupon::query()->vouchers()->whereNotNull('batch')->groupBy('batch')
                 ->selectRaw('batch, count(*) as codes, sum(uses) as used, max(id) as last_id')->orderByDesc('last_id')->limit(50)->get() : collect(),
             'stats' => [

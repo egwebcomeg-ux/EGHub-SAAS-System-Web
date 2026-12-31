@@ -14,9 +14,9 @@
                 <div class="mt-1 text-xs m-muted">
                     @if ($v->starts_at && $v->starts_at->isFuture()){{ __('from :date', ['date' => local_time($v->starts_at, 'Y/m/d')]) }} · @endif
                     {{ $v->expires_at ? __('Valid until :date', ['date' => local_time($v->expires_at, 'Y/m/d')]) : __('No end date') }}
-                    · {{ __('Order with your mobile number, or show the code at the counter.') }}
+                    · {{ $v->shop_only ? __('Collected in the shop: show the code at the counter.') : __('Order with your mobile number, or show the code at the counter.') }}
                 </div>
-                <a href="{{ route('menu.show') }}?coupon={{ rawurlencode($v->code) }}" class="btn-primary mt-3 w-full">{{ __('Use it in an order') }}</a>
+                @unless ($v->shop_only)<a href="{{ route('menu.show') }}?coupon={{ rawurlencode($v->code) }}" class="btn-primary mt-3 w-full">{{ __('Use it in an order') }}</a>@endunless
             </div>
         @endforeach
     </div>

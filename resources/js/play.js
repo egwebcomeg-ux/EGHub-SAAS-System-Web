@@ -3,7 +3,7 @@
  *
  * One small engine (canvas, 3 hearts, a timer, points, sounds made in code) and three skill games on it:
  *   invade — a ship shooting at waves of chickens;  run — three lanes: dodge, jump and slide;  catch — a box under
- *   what falls.
+ *   what falls;  grill — a burger station (play-grill.js), offered to the restaurants it was made for.
  * A prize round does not stop when its time is up: its score is kept for the prize and the guest plays on, for the
  * board, until the hearts run out.
  * Each game has a 3D scene (resources/js/play3d, three.js) and a flat one here that is used when the 3D file does not
@@ -12,6 +12,7 @@
  * played, and decides the prize.
  */
 
+import { grillFlat } from './play-grill.js';
 import { FIELD, invaders } from './play-invaders.js';
 
 const root = document.querySelector('[data-play]');
@@ -202,7 +203,11 @@ function start(root) {
                 code.textContent = outcome.prize.code;
                 code.dataset.code = outcome.prize.code;
                 $('[data-play-until]').textContent = outcome.prize.until ? T.until.replace('__D__', outcome.prize.until) : '';
-                $('[data-play-use]').href = outcome.prize.url;
+                // a prize handed over in the shop: no link to the menu, and how to collect it
+                const use = $('[data-play-use]');
+                use.hidden = !outcome.prize.url;
+                if (outcome.prize.url) use.href = outcome.prize.url;
+                $('[data-play-how]').textContent = outcome.prize.shop ? T.shop : T.how;
                 audio.win();
             }
         } else if (outcome.tried) {
@@ -546,6 +551,7 @@ function start(root) {
 
     // ───────────────────────────── the games ─────────────────────────────
     const GAMES = {
+        grill: (api) => grillFlat(api, { tone: (...tune) => audio.tone(...tune), texts: T.grill, font: 'Cairo, sans-serif', brand: cfg.brand || '' }),
         /** Catch the order: a basket under what falls. Food 1–3 points, a star 5, the chili costs a heart. */
         catch({ ctx, view, state, colors, logo, draw, add, hurt, heal }) {
             const items = [];

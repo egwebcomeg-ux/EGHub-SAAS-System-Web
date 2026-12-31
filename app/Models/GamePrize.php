@@ -16,7 +16,7 @@ class GamePrize extends TenantModel
     {
         return [
             'value' => 'float', 'min_order' => 'float', 'weight' => 'integer', 'min_stars' => 'integer',
-            'stock' => 'integer', 'won' => 'integer', 'is_active' => 'boolean',
+            'stock' => 'integer', 'won' => 'integer', 'is_active' => 'boolean', 'shop_only' => 'boolean',
         ];
     }
 

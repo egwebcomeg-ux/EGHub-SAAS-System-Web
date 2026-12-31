@@ -440,6 +440,7 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
         Route::post('/loyalty/vouchers/batch', [VouchersController::class, 'batch'])->middleware('throttle:20,1')->name('vouchers.batch');
         Route::post('/loyalty/vouchers/batch/toggle', [VouchersController::class, 'toggleBatch'])->name('vouchers.batch.toggle');
         Route::get('/loyalty/vouchers/export', [VouchersController::class, 'export'])->name('vouchers.export');
+        Route::post('/loyalty/vouchers/handover', [VouchersController::class, 'handOver'])->middleware('throttle:30,1')->name('vouchers.handover');
         Route::get('/loyalty/vouchers/print', [VouchersController::class, 'print'])->name('vouchers.print');
         Route::post('/loyalty/vouchers/{voucher}/toggle', [VouchersController::class, 'toggle'])->whereNumber('voucher')->name('vouchers.toggle');
     });

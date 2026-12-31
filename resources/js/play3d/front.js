@@ -44,6 +44,7 @@ export function front(stage, { food, gold, heart, bad }) {
     sun.position.set(-7, 9, 5);
     sun.shadow.mapSize.set(1024, 1024);
     Object.assign(sun.shadow.camera, { left: -8, right: 8, top: 9, bottom: -5, near: 1, far: 34 });
+    sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.bias = -0.0006;
     sun.shadow.normalBias = 0.03;
     scene.add(air, sun);

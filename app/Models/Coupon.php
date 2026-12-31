@@ -27,7 +27,7 @@ class Coupon extends TenantModel
     {
         return [
             'value' => 'float', 'max_discount' => 'float', 'min_order' => 'float', 'expires_at' => 'datetime', 'starts_at' => 'datetime',
-            'max_uses' => 'integer', 'uses' => 'integer', 'once_per_customer' => 'boolean', 'is_active' => 'boolean', 'qualifying' => 'array',
+            'max_uses' => 'integer', 'uses' => 'integer', 'once_per_customer' => 'boolean', 'is_active' => 'boolean', 'qualifying' => 'array', 'shop_only' => 'boolean',
         ];
     }
 

@@ -34,7 +34,14 @@ final class Games
         'invade' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
         'run' => ['seconds' => 40, 'stars' => [70, 110, 150], 'rate' => 10],
         'catch' => ['seconds' => 30, 'stars' => [40, 80, 120], 'rate' => 14],
+        'grill' => ['seconds' => 45, 'stars' => [60, 120, 180], 'rate' => 18],
     ];
+
+    /**
+     * Games made for particular restaurants: game => the config key that lists the restaurants (their ids) it is
+     * offered to. Everyone else neither sees it nor can pick or open it.
+     */
+    public const PRIVATE = ['grill' => 'services.games.grill_tenants'];
 
     /**
      * What a guest can be given to collect in a game, each by the sign the game knows it by (the 3D scenes have a model
@@ -59,6 +66,12 @@ final class Games
 
     public const NOTE = 'العب واكسب';
 
+    /** What a restaurant can put a prize on the highest score of, given by itself when it ends (crown). */
+    public const PERIODS = ['day', 'week', 'month'];
+
+    /** The winner of a day's prize is out of the daily prize until this many days have passed since that day. */
+    public const DAY_WINNER_REST = 7;
+
     public const TOKEN_PATTERN = '[a-f0-9]{24}';
 
     public static function allowed(): bool
@@ -82,7 +95,7 @@ final class Games
     {
         $kind = Settings::get('game_kind');
 
-        return isset(self::RULES[$kind]) ? $kind : 'invade';
+        return self::offers((string) $kind) ? $kind : 'invade';
     }
 
     public static function everyDays(): int
@@ -100,7 +113,20 @@ final class Games
     /** @return array<string,string> game => its name */
     public static function names(): array
     {
-        return ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order')];
+        $names = ['invade' => __('Chicken invasion'), 'run' => __('Delivery run'), 'catch' => __('Catch the order'), 'grill' => __('Burger shop')];
+
+        return array_filter($names, fn (string $kind) => self::offers($kind), ARRAY_FILTER_USE_KEY);
+    }
+
+    /** Whether this restaurant may have the game: every game, but a private one only where it is listed. */
+    public static function offers(string $kind): bool
+    {
+        if (! isset(self::RULES[$kind])) {
+            return false;
+        }
+        $list = self::PRIVATE[$kind] ?? null;
+
+        return $list === null || (tenant() !== null && in_array((string) tenant()->getTenantKey(), (array) config($list), true));
     }
 
     /** @return array<string,string> what can be collected => its name */
@@ -147,7 +173,7 @@ final class Games
     /** The game a try link asks for, or null when it is not a valid try link. */
     public static function tried(?string $kind, ?string $key): ?string
     {
-        return $kind !== null && isset(self::RULES[$kind]) && self::allowed() && hash_equals(self::tryKey(), (string) $key) ? $kind : null;
+        return $kind !== null && self::offers($kind) && self::allowed() && hash_equals(self::tryKey(), (string) $key) ? $kind : null;
     }
 
     /**
@@ -200,7 +226,7 @@ final class Games
      * The round is over: the score is cut to what the game makes in the time since it started, and a prize round
      * gets its prize. Sent twice, the round answers the same.
      *
-     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string}, next: ?string, rank: ?int}
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool}, next: ?string, rank: ?int}
      */
     public static function finish(GamePlay $play, int $score): array
     {
@@ -293,12 +319,12 @@ final class Games
             'qualifying' => $item ? ['categories' => [], 'items' => [$item->id]] : null,
             'min_order' => $prize->min_order,
             'expires_at' => local_day_end(local_at()->addDays($days ?? self::voucherDays())), 'max_uses' => 1, 'once_per_customer' => true,
-            'note' => self::NOTE.': '.$prize->label,
+            'note' => self::NOTE.': '.$prize->label, 'shop_only' => $prize->shop_only,
         ]);
     }
 
     /**
-     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string}, next: ?string, rank: ?int}
+     * @return array{mode: string, score: int, stars: int, prize: ?array{label: string, win: bool, code: ?string, until: ?string, url: ?string, shop: bool}, next: ?string, rank: ?int}
      */
     public static function result(GamePlay $play): array
     {
@@ -311,7 +337,9 @@ final class Games
                 'win' => $coupon !== null,
                 'code' => $coupon?->code,
                 'until' => $coupon?->expires_at ? local_time($coupon->expires_at, 'Y/m/d') : null,
-                'url' => $coupon?->menuUrl(),
+                // a prize handed over in the shop has no order to be used on
+                'url' => $coupon && ! $coupon->shop_only ? $coupon->menuUrl() : null,
+                'shop' => (bool) $coupon?->shop_only,
             ];
         }
 
@@ -331,7 +359,7 @@ final class Games
     /**
      * The week's board: each guest's best finished round.
      *
-     * @return Collection<int, array{name: string, full_name: string, phone: string, score: int}>
+     * @return Collection<int, array{name: string, full_name: string, phone: string, score: int, customer_id: ?int}>
      */
     public static function board(int $limit = 10, int $weeksAgo = 0): Collection
     {
@@ -343,7 +371,7 @@ final class Games
 
         return $best->map(fn ($row) => [
             'name' => (string) $plays->get($row->last_id)?->publicName(), 'full_name' => (string) $plays->get($row->last_id)?->name,
-            'phone' => (string) $row->phone, 'score' => (int) $row->best,
+            'phone' => (string) $row->phone, 'score' => (int) $row->best, 'customer_id' => $plays->get($row->last_id)?->customer_id,
         ])->values()->toBase();
     }
 
@@ -372,58 +400,144 @@ final class Games
      */
     public static function monthLeader(int $monthsAgo = 0): ?array
     {
+        return self::leader('month', $monthsAgo);
+    }
+
+    /** The first moment of a business day of the restaurant, as a UTC instant. */
+    public static function dayStart(int $daysAgo = 0): Carbon
+    {
+        return local_day_start(local_at()->subDays($daysAgo)->toDateString());
+    }
+
+    /**
+     * A day, a week or a month of the restaurant's own calendar, the running one or one that is over ($ago = 1:
+     * yesterday, last week, last month): the key its winner is kept under ("2026-12-31", the week's first day
+     * "2026-12-26", "2026-12"), its first moment and the first moment after it, as UTC instants.
+     *
+     * @return array{key: string, from: Carbon, to: Carbon}
+     */
+    public static function period(string $period, int $ago = 0): array
+    {
+        return match ($period) {
+            'day' => ['key' => local_at()->subDays($ago)->toDateString(), 'from' => self::dayStart($ago), 'to' => self::dayStart($ago - 1)],
+            'week' => ['key' => local_today(self::weekStart($ago)), 'from' => self::weekStart($ago), 'to' => self::weekStart($ago - 1)],
+            'month' => ['key' => local_at()->startOfMonth()->subMonthsNoOverflow($ago)->format('Y-m'), 'from' => self::monthStart($ago), 'to' => self::monthStart($ago - 1)],
+        };
+    }
+
+    /**
+     * The guest who wins a period's prize as it stands: its highest score. A week goes by its board (the first on
+     * the board is the one who wins); a day and a month by the highest round, the earlier one on a tie. A day
+     * leaves out whoever won a daily prize in the days just before it (DAY_WINNER_REST): the next best wins.
+     *
+     * @return ?array{name: string, full_name: string, phone: string, score: int, customer_id: ?int}
+     */
+    public static function leader(string $period, int $ago = 0): ?array
+    {
+        if ($period === 'week') {
+            return self::board(1, $ago)->first();
+        }
+        $span = self::period($period, $ago);
         $play = GamePlay::query()->whereNotNull('finished_at')->where('score', '>', 0)
-            ->where('finished_at', '>=', self::monthStart($monthsAgo))
-            ->when($monthsAgo > 0, fn ($q) => $q->where('finished_at', '<', self::monthStart($monthsAgo - 1)))
+            ->where('finished_at', '>=', $span['from'])->where('finished_at', '<', $span['to'])
+            ->when($period === 'day', fn ($q) => $q->whereNotIn('phone', self::restingPhones($span['key'])))
             ->orderByDesc('score')->orderBy('id')->first();
 
         return $play ? ['name' => $play->publicName(), 'full_name' => (string) $play->name, 'phone' => (string) $play->phone, 'score' => (int) $play->score, 'customer_id' => $play->customer_id] : null;
     }
 
-    public static function monthDays(): int
+    /**
+     * The mobiles that cannot win the daily prize of a day: they won one of the days just before it.
+     *
+     * @return list<string>
+     */
+    private static function restingPhones(string $day): array
     {
-        return max(1, min(365, (int) Settings::get('game_month_days') ?: 3));
+        return GameChampion::query()->where('period', 'day')->where('period_key', '<', $day)
+            ->where('period_key', '>', Carbon::parse($day)->subDays(self::DAY_WINNER_REST)->toDateString())
+            ->pluck('phone')->all();
     }
 
-    /** The prize the restaurant put on the month's highest score (one of its own prizes), or null. */
+    /** How many days the voucher of a period's prize is good for (3 unless the restaurant says otherwise). */
+    public static function periodDays(string $period): int
+    {
+        return max(1, min(365, (int) Settings::get("game_{$period}_days") ?: 3));
+    }
+
+    /** The prize the restaurant put on the highest score of each day, week or month (one of its own prizes), or null. */
+    public static function periodPrize(string $period): ?GamePrize
+    {
+        $id = (int) Settings::get("game_{$period}_prize_id");
+
+        // a prize the restaurant switched off is not given, whatever was picked
+        return $id > 0 ? GamePrize::query()->whereKey($id)->where('kind', '!=', 'none')->where('is_active', true)->first() : null;
+    }
+
     public static function monthPrize(): ?GamePrize
     {
-        $id = (int) Settings::get('game_month_prize_id');
-
-        return $id > 0 ? GamePrize::query()->whereKey($id)->where('kind', '!=', 'none')->first() : null;
+        return self::periodPrize('month');
     }
 
     /**
-     * Last month's champion gets the month's prize, as a voucher on their mobile for their next order, good for the
-     * days the restaurant set (3 unless it says otherwise). Once a month:
-     * run again (every night, and when the owner opens the game's page) it does nothing. Null when there is nothing
-     * to give: no prize chosen, nobody played, or it was given already.
+     * Whatever is due is given: yesterday's highest score gets the day's prize, last week's first the week's and
+     * last month's champion the month's, each as a voucher on the guest's mobile, good for the days the restaurant
+     * set. Each once: run again (every night, and when the owner opens the game's page) it gives nothing more.
+     * A period with no prize chosen, or that nobody played, has no winner.
+     *
+     * @return list<GameChampion> the winners crowned by this call
      */
-    public static function crown(): ?GameChampion
+    public static function crown(): array
     {
-        $month = local_at()->startOfMonth()->subMonthsNoOverflow(1)->format('Y-m');
-        if (! self::allowed() || GameChampion::query()->where('month', $month)->exists()) {
+        if (! self::allowed()) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map(fn (string $period) => self::crownPeriod($period), self::PERIODS)));
+    }
+
+    /** The winner of the day, week or month that just ended, when it has a prize and was not given yet. */
+    private static function crownPeriod(string $period): ?GameChampion
+    {
+        $key = self::period($period, 1)['key'];
+        $given = fn (): bool => GameChampion::query()->where('period', $period)->where('period_key', $key)->exists();
+        $prize = self::periodPrize($period);
+        if (! $prize || $given()) {
             return null;
         }
-        $prize = self::monthPrize();
-        $leader = self::monthLeader(1);
-        if (! $prize || ! $leader) {
+        $leader = self::leader($period, 1);
+        if (! $leader) {
             return null;
         }
 
-        return DB::transaction(function () use ($month, $prize, $leader) {
+        return DB::transaction(function () use ($period, $key, $given, $prize, $leader) {
             // the restaurant's row is the lock: two runs at the same moment give one prize
             DB::table('tenants')->where('id', tenant()->getTenantKey())->lockForUpdate()->first();
-            if (GameChampion::query()->where('month', $month)->exists()) {
+            if ($given()) {
                 return null;
             }
 
             return GameChampion::query()->create([
-                'month' => $month, 'customer_id' => $leader['customer_id'], 'name' => $leader['full_name'], 'phone' => $leader['phone'],
+                'period' => $period, 'period_key' => $key, 'customer_id' => $leader['customer_id'], 'name' => $leader['full_name'], 'phone' => $leader['phone'],
                 'score' => $leader['score'], 'game_prize_id' => $prize->id, 'prize_label' => $prize->label,
-                'coupon_id' => $leader['customer_id'] ? self::voucher($prize, $leader['customer_id'], self::monthDays())?->id : null,
+                'coupon_id' => $leader['customer_id'] ? self::voucher($prize, $leader['customer_id'], self::periodDays($period))?->id : null,
             ]);
         });
+    }
+
+    /**
+     * The last winners the owner's page lists, newest first: a week of days, four weeks, six months.
+     *
+     * @return Collection<string, \Illuminate\Database\Eloquent\Collection<int, GameChampion>> period => its winners
+     */
+    public static function champions(): Collection
+    {
+        $since = ['day' => self::period('day', 7)['key'], 'week' => self::period('week', 4)['key'], 'month' => self::period('month', 6)['key']];
+
+        return GameChampion::query()->with('coupon')->where(function ($query) use ($since) {
+            foreach ($since as $period => $key) {
+                $query->orWhere(fn ($q) => $q->where('period', $period)->where('period_key', '>=', $key));
+            }
+        })->orderByDesc('period_key')->get()->groupBy('period')->toBase();
     }
 
     /** The prizes a guest can see on the game's page: the real ones still left. */

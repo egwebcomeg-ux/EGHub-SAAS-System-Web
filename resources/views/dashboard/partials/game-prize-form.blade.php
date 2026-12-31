@@ -68,6 +68,7 @@
     <div class="flex flex-wrap items-center gap-3">
         <input type="hidden" name="is_active" value="0">
         <label class="flex min-h-11 items-center gap-2 font-bold"><input type="checkbox" name="is_active" value="1" class="size-5" @checked(! $p || $p->is_active)> {{ __('Turned on') }}</label>
+        <label class="flex min-h-11 items-center gap-2 font-bold" data-prize-for="percent amount item" title="{{ __('The guest shows the code at the counter and you hand the prize over from “Coupons & vouchers”. It is refused on every order.') }}"><input type="checkbox" name="shop_only" value="1" class="size-5" @checked($p ? $p->shop_only : old('shop_only'))> {{ __('Handed over in the shop only') }}</label>
         <button class="btn-primary min-h-11 px-5">{{ $p ? __('Save') : __('Add the prize') }}</button>
         @if ($p)
             <button class="btn-ghost min-h-11 border px-4 text-red-600" form="{{ $id }}-delete">{{ __('Remove') }}</button>
