@@ -1,0 +1,1 @@
+var e=e=>Math.round(Number((e*100).toFixed(6)))/100;function t(t,n,r){let i=n?e(t*(Number(r.service)||0)/100):0;return{service:i,tax:e((t+i)*(Number(r.tax)||0)/100)}}export{t};
