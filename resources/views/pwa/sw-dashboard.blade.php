@@ -53,3 +53,40 @@ self.addEventListener('fetch', (event) => {
         })
     );
 });
+
+// Web Push (App\Services\Push\WebPushClient): shown by the system with its own sound, even with no page open. It stays on
+// the screen until someone presses it. Pages that are open are told too, so they ring their loud bell at once.
+const here = (url) => { try { const u = new URL(url || '/orders', self.location.origin); return u.origin === self.location.origin ? u.href : self.location.origin + '/orders'; } catch { return self.location.origin + '/orders'; } };
+
+self.addEventListener('push', (event) => {
+    let data = {};
+    try { data = event.data ? event.data.json() : {}; } catch {}
+    event.waitUntil(Promise.all([
+        self.registration.showNotification(data.title || 'EgHub', {
+            body: data.body || '',
+            icon: '/icons/eghub-192.png',
+            tag: [data.type || 'eghub', data.order || data.reservation || data.booking || Date.now()].join('-'),
+            renotify: true,
+            requireInteraction: true,
+            data: { url: here(data.url) },
+        }),
+        self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+            .then((pages) => pages.forEach((page) => page.postMessage({ type: 'eg-push' }))),
+    ]));
+});
+
+// pressing it: the page that already shows the place, else any open page taken there, else a new window
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    const url = here(event.notification.data && event.notification.data.url);
+    event.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (pages) => {
+        const there = pages.find((page) => new URL(page.url).pathname === new URL(url).pathname);
+        if (there) return there.focus();
+        // never the till: a sale may be half rung up in it
+        const other = pages.find((page) => new URL(page.url).pathname !== '/pos');
+        if (other) {
+            try { await other.navigate(url); return await other.focus(); } catch {}
+        }
+        return self.clients.openWindow(url);
+    }));
+});

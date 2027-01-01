@@ -37,6 +37,7 @@ if (box) {
         const data = await res.json();
         items = data.items || [];
         renderCount(data.unread || 0);
+        window.dispatchEvent(new CustomEvent('eg-bell', { detail: data })); // desk-alerts.js rings for what is new
         if (!panel.classList.contains('hidden')) renderList();
     }
 
@@ -63,9 +64,12 @@ if (box) {
         if (e.key === 'Escape') toggle(false);
     });
 
+    let timer = null;
     async function poll() {
         try { await load(); } catch {}
-        setTimeout(poll, document.hidden ? POLL_MS * 3 : POLL_MS);
+        clearTimeout(timer);
+        timer = setTimeout(poll, document.hidden ? POLL_MS * 3 : POLL_MS);
     }
+    window.addEventListener('eg-push-arrived', poll); // the browser was pushed a notification: no waiting
     poll();
 }

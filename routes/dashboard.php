@@ -152,6 +152,10 @@ Route::middleware(['auth:web', 'tenant.user', 'once'])->group(function () {
     // notifications on the phone
     Route::post('/devices/push-token', [PushController::class, 'register'])->middleware('throttle:30,1')->name('push.register');
     Route::post('/devices/push-token/delete', [PushController::class, 'unregister'])->middleware('throttle:30,1')->name('push.unregister');
+    // the same for a browser (Web Push): the key it subscribes with, its subscription, a trial notification
+    Route::get('/devices/web-push', [PushController::class, 'webKey'])->middleware('throttle:30,1')->name('push.web');
+    Route::post('/devices/web-push', [PushController::class, 'registerWeb'])->middleware('throttle:30,1')->name('push.web.register');
+    Route::post('/devices/web-push/test', [PushController::class, 'testWeb'])->middleware('throttle:10,1')->name('push.web.test');
     Route::get('/notifications/push', [PushController::class, 'settings'])->name('push');
     Route::post('/notifications/push', [PushController::class, 'update'])->name('push.update');
     Route::post('/notifications/push/devices/{device}/delete', [PushController::class, 'removeDevice'])->whereNumber('device')->name('push.devices.delete');

@@ -195,6 +195,8 @@
                         <div class="fixed inset-x-3 top-16 z-40 mt-0 hidden overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-navy-100 sm:absolute sm:inset-x-auto sm:end-0 sm:top-auto sm:mt-2 sm:w-[22rem]" data-bell-panel>
                             <div class="flex items-center justify-between border-b border-navy-100 px-4 py-2.5">
                                 <span class="font-bold">{{ __('Notifications') }}</span>
+                                <button type="button" class="min-h-9 rounded-lg px-2 text-xs font-semibold text-navy-700 hover:bg-navy-50" data-bell-mute
+                                        data-on="🔔 {{ __('Sound on') }}" data-off="🔕 {{ __('Sound off') }}"></button>
                                 <span class="text-xs text-navy-500">{{ __('Last :n hours', ['n' => \App\Http\Controllers\Dashboard\NotificationsController::WINDOW_HOURS]) }}</span>
                             </div>
                             <ul class="max-h-[min(60dvh,32rem)] divide-y divide-navy-50 overflow-y-auto overscroll-contain" data-bell-list></ul>
@@ -239,6 +241,16 @@
             </div>
         @endunless
         <main class="mx-auto w-full max-w-[100rem] flex-1 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+            @if (\App\Services\Push\StaffPush::preferences($user) !== [] && ! request()->routeIs('dash.push'))
+                {{-- shown by desk-alerts.js until this browser may show notifications, or the person says later --}}
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-navy-900 px-4 py-3 text-sm font-semibold text-white" data-desk-banner hidden>
+                    <span>{{ __('Hear about new orders even when EgHub is closed on this device.') }}</span>
+                    <span class="flex gap-2">
+                        <button type="button" class="btn-primary min-h-10" data-desk-on>{{ __('Turn on notifications') }}</button>
+                        <button type="button" class="min-h-10 rounded-xl px-3 text-white/80 hover:bg-white/10" data-desk-later>{{ __('Later') }}</button>
+                    </span>
+                </div>
+            @endif
             @if ($sub && $sub->needsAttention() && $user->can('billing.manage') && !request()->routeIs('dash.billing*'))
                 <div @class(['mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3 text-sm font-semibold',
                     'bg-red-50 text-red-800' => $sub->status === 'past_due', 'bg-amber-50 text-amber-800' => $sub->status !== 'past_due'])>

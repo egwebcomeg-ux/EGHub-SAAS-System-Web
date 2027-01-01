@@ -340,6 +340,9 @@ if (board) {
 
     // the server's stamp of the last board it sent: the same stamp back means "nothing moved", an empty answer
     let stamp = null;
+    let pollTimer = null;
+    // the browser was pushed a notification (desk-alerts.js): a minimised board rings now, not when its timer comes round
+    window.addEventListener('eg-push-arrived', () => poll().then(alarm));
     async function poll() {
         try {
             const url = board.dataset.feed + (stamp ? (board.dataset.feed.includes('?') ? '&' : '?') + 'stamp=' + encodeURIComponent(stamp) : '');
@@ -365,7 +368,8 @@ if (board) {
         } catch {
             document.querySelector('[data-live-dot]')?.classList.replace('bg-emerald-500', 'bg-red-500');
         } finally {
-            setTimeout(poll, document.hidden ? pollMs * 3 : pollMs);
+            clearTimeout(pollTimer);
+            pollTimer = setTimeout(poll, document.hidden ? pollMs * 3 : pollMs);
         }
     }
 

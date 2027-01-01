@@ -11,6 +11,7 @@ use App\Models\TableCall;
 use App\Models\User;
 use App\Services\Entitlements;
 use App\Services\Orders\OrderConfirmation;
+use App\Services\Push\StaffPush;
 use App\Services\Reports\LowRatingAlert;
 use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
@@ -28,6 +29,9 @@ class NotificationsController extends Controller
 
     public const LIMIT = 30;
 
+    /** Orders the guest or the call center sent: they ring on every open page (desk-alerts.js), not one the till rang up. */
+    private const RINGS = [...StaffPush::NEW_ORDER_SOURCES, ...StaffPush::HALL_SOURCES];
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -36,6 +40,7 @@ class NotificationsController extends Controller
             ->map(fn (array $i) => $i + ['unread' => ! $seen || $i['at']->gt($seen)]);
 
         return response()->json([
+            'now' => now()->toIso8601String(),
             'unread' => $items->where('unread', true)->count(),
             'items' => $items->map(fn (array $i) => ['at' => $i['at']->toIso8601String(), 'time' => local_time($i['at'], 'h:i A')] + $i)->values(),
         ]);
@@ -48,7 +53,7 @@ class NotificationsController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    /** @return list<array{key:string, kind:string, icon:string, title:string, detail:string, at:CarbonInterface, url:string}> */
+    /** @return list<array{key:string, kind:string, icon:string, title:string, detail:string, at:CarbonInterface, url:string, ring?:bool}> */
     private function items(User $user): array
     {
         $rights = Entitlements::current();
@@ -66,7 +71,7 @@ class NotificationsController extends Controller
                 // a cashier does not need to hear about the order they just rang up
                 if ($o->created_at->gte($since) && $o->created_by !== $user->id) {
                     $items[] = ['key' => "order-{$o->id}", 'kind' => 'order', 'icon' => '🧾', 'title' => __('New order #:n', ['n' => $o->number]),
-                        'detail' => $where, 'at' => $o->created_at, 'url' => $board];
+                        'detail' => $where, 'at' => $o->created_at, 'url' => $board, 'ring' => in_array($o->source, self::RINGS, true) && $o->status !== 'cancelled'];
                 }
                 if ($o->ready_at && $o->ready_at->gte($since) && $o->status !== 'cancelled') {
                     $items[] = ['key' => "ready-{$o->id}", 'kind' => 'ready', 'icon' => '✅', 'title' => __('Order #:n is ready', ['n' => $o->number]),
@@ -91,7 +96,7 @@ class NotificationsController extends Controller
             foreach ($calls as $c) {
                 $items[] = ['key' => "call-{$c->id}", 'kind' => 'call', 'icon' => $c->kind === 'bill' ? '💵' : '🛎',
                     'title' => $c->kindLabel(), 'detail' => __('Table :name', ['name' => $c->table?->name ?? '—']).($c->handled_at ? ' · '.__('Done') : ''),
-                    'at' => $c->created_at, 'url' => $tables];
+                    'at' => $c->created_at, 'url' => $tables, 'ring' => $c->handled_at === null];
             }
         }
 
@@ -101,7 +106,7 @@ class NotificationsController extends Controller
             foreach ($bookings as $r) {
                 $items[] = ['key' => "booking-{$r->id}", 'kind' => 'booking', 'icon' => '📅', 'title' => __('Booking request'),
                     'detail' => $r->name.' · '.__(':n guests', ['n' => $r->party_size]).' · '.local_time($r->starts_at, local_at($r->starts_at)->isToday() ? 'h:i A' : 'd/m h:i A'),
-                    'at' => $r->created_at, 'url' => route('dash.reservations')];
+                    'at' => $r->created_at, 'url' => route('dash.reservations'), 'ring' => true];
             }
         }
 

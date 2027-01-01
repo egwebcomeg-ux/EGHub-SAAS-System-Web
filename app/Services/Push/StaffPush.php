@@ -4,6 +4,7 @@ namespace App\Services\Push;
 
 use App\Jobs\SendPushNotification;
 use App\Models\CorporateBooking;
+use App\Models\DeviceToken;
 use App\Models\Feedback;
 use App\Models\Order;
 use App\Models\Reservation;
@@ -16,8 +17,9 @@ use Illuminate\Support\Collection;
  * Push notifications to the staff's phones in the EgHub apps (restaurant app: owner, manager, cashier; waiter app:
  * waiters). Each event has the right it needs and the roles that get it unless they switch it off; every staff
  * member picks their own on /notifications/push (users.push_preferences). A user tied to a branch only hears about
- * that branch. Sends are queued (App\Jobs\SendPushNotification) after the database commit; without FCM configured
- * nothing is queued (logged once). The driver app (delivery drivers) hears only about its own orders: one given to
+ * that branch. A browser that allowed it (Web Push, App\Services\Push\WebPushClient) is a device like the phones.
+ * Sends are queued (App\Jobs\SendPushNotification) after the database commit; without FCM configured
+ * only the browsers are reached (logged once). The driver app (delivery drivers) hears only about its own orders: one given to
  * them, taken back from them or cancelled (driverAssigned() / driverRemoved()), as data-only high-priority messages
  * the app draws itself on its loud channel and hands to the open page (eg-native-push) to refresh at once.
  */
@@ -195,13 +197,15 @@ final class StaffPush
     }
 
     /**
-     * Users of the current restaurant who get $event for $branchId and have a phone registered.
+     * Users of the current restaurant who get $event for $branchId and have a phone or a browser registered
+     * ($browsersOnly: a browser).
      *
      * @return Collection<int,User>
      */
-    public static function recipients(string $event, ?int $branchId): Collection
+    public static function recipients(string $event, ?int $branchId, bool $browsersOnly = false): Collection
     {
-        return User::query()->where('is_active', true)->whereHas('deviceTokens')
+        return User::query()->where('is_active', true)
+            ->whereHas('deviceTokens', fn ($q) => $q->when($browsersOnly, fn ($q) => $q->where('platform', DeviceToken::WEB)))
             ->when($branchId, fn ($q) => $q->where(fn ($q) => $q->whereNull('branch_id')->orWhere('branch_id', $branchId)))
             ->get()->filter(fn (User $u) => self::wants($u, $event))->values();
     }
@@ -214,12 +218,8 @@ final class StaffPush
     private function notifyDriver(User $driver, string $title, string $body, array $data): void
     {
         try {
-            if (! $this->fcm->configured()) {
-                $this->fcm->noteUnconfigured();
-
-                return;
-            }
-            if (! self::wants($driver, 'driver_order') || ! $driver->deviceTokens()->exists()) {
+            $phones = $this->phonesReachable();
+            if (! self::wants($driver, 'driver_order') || ! $driver->deviceTokens()->when(! $phones, fn ($q) => $q->where('platform', DeviceToken::WEB))->exists()) {
                 return;
             }
             SendPushNotification::dispatch([$driver->id], $title, $body, $data + ['url' => platform_url('app', '/driver')], dataOnly: true)->afterCommit();
@@ -228,16 +228,22 @@ final class StaffPush
         }
     }
 
+    /** Whether the phones' apps can be reached (FCM is configured); when not, it is noted and only browsers hear. */
+    private function phonesReachable(): bool
+    {
+        if ($this->fcm->configured()) {
+            return true;
+        }
+        $this->fcm->noteUnconfigured();
+
+        return false;
+    }
+
     /** @param array<string,string> $data */
     private function notify(string $event, ?int $branchId, string $title, string $body, array $data): void
     {
         try {
-            if (! $this->fcm->configured()) {
-                $this->fcm->noteUnconfigured();
-
-                return;
-            }
-            $users = self::recipients($event, $branchId);
+            $users = self::recipients($event, $branchId, browsersOnly: ! $this->phonesReachable());
             if ($users->isEmpty()) {
                 return;
             }

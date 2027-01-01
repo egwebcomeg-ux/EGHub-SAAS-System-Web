@@ -26,11 +26,17 @@
     @php
         // inside the EgHub restaurant / waiter / driver apps the signed-in staff member's phone registers for push notifications
         $nativePush = auth()->check() && request()->getHost() === 'app.'.(config('tenancy.central_domains')[0] ?? 'localhost');
+        // a computer's own alerts: the bell on every page and the browser's notifications (not for EgHub support signed in as staff)
+        $deskAlerts = $nativePush && tenant() && ! \App\Services\SupportAccess::active(request());
     @endphp
     @if ($nativePush)
         <meta name="eg-push-register" content="{{ route('dash.push.register') }}" data-unregister="{{ route('dash.push.unregister') }}" data-user="{{ auth()->id() }}">
     @endif
-    @vite(array_merge(['resources/css/app.css'], $viteEntries ?? [], $nativePush ? ['resources/js/native-push.js'] : []))
+    @if ($deskAlerts)
+        <meta name="eg-desk" content="1" data-user="{{ auth()->id() }}" data-web="{{ route('dash.push.web') }}" data-web-test="{{ route('dash.push.web.test') }}" data-unregister="{{ route('dash.push.unregister') }}"
+              @if (request()->routeIs('dash.pos') && \App\Http\Controllers\Dashboard\NotificationsController::visibleFor(auth()->user())) data-feed="{{ route('dash.notifications') }}" @endif>
+    @endif
+    @vite(array_merge(['resources/css/app.css'], $viteEntries ?? [], $nativePush ? ['resources/js/native-push.js'] : [], $deskAlerts ? ['resources/js/desk-alerts.js'] : []))
     @include('partials.platform-brand')
     @stack('head')
 </head>
